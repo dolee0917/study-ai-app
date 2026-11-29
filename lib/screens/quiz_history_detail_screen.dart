@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/study_storage.dart';
 import 'quiz_screen.dart';
 import 'study_session.dart';
 
@@ -25,6 +26,7 @@ List<Map<String, dynamic>> restoreQuizQuestions(
       'options': options is List ? List<dynamic>.from(options) : [],
       'answer': answer['correctAnswer']?.toString() ?? '',
       'explanation': answer['explanation']?.toString() ?? '',
+      'keyPoints': StudyStorage.normalizeKeyPoints(answer['keyPoints'], type: type),
       for (final key in ['questionId', 'noteId', 'concept', 'subConcept', 'difficulty'])
         if (answer.containsKey(key)) key: answer[key],
     };
@@ -130,6 +132,12 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                         final bool? isCorrect = answer['isCorrect'] is bool
                             ? answer['isCorrect'] as bool
                             : null;
+                        final savedType = answer['type'];
+                        final isMultipleChoice = savedType == 'multiple_choice' ||
+                            (savedType != 'short_answer' && answer['options'] is List &&
+                                (answer['options'] as List).isNotEmpty);
+                        final keyPoints = StudyStorage.normalizeKeyPoints(
+                          answer['keyPoints'], type: isMultipleChoice ? 'multiple_choice' : 'short_answer');
 
                         return Card(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -167,6 +175,12 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                 ),
                                 ),
 
+                                if (keyPoints.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  const Text('핵심 정답 요소', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  const SizedBox(height: 6),
+                                  for (final point in keyPoints) Text('• $point'),
+                                ],
                                 const SizedBox(height: 8),
 
                                 if (isCorrect != null)

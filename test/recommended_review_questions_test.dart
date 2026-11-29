@@ -139,7 +139,8 @@ void main() {
       expect(q['explanation'], '설명');
     }
     final notes = await StudyStorage.loadNotes();
-    expect((notes.first['questions'] as List).first, {...source, 'difficulty': 'unspecified'});
+    expect((notes.first['questions'] as List).first,
+      {...source, 'difficulty': 'unspecified', 'keyPoints': <String>[]});
   });
 
   test('서로 다른 노트의 동일 후보는 중복 제거하고 이력을 유지한다', () async {

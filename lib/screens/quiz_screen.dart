@@ -65,6 +65,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
       'explanation': explanation,
       'options': options,
       'type': type,
+      'keyPoints': StudyStorage.normalizeKeyPoints(source['keyPoints'], type: type),
       for (final key in ['questionId', 'noteId', 'concept', 'subConcept', 'difficulty'])
         if (source.containsKey(key)) key: source[key],
     });
@@ -226,6 +227,8 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
 
     final isMultipleChoice =
         question['type'] == 'multiple_choice';
+    final keyPoints = StudyStorage.normalizeKeyPoints(
+      question['keyPoints'], type: question['type']);
 
     final options =
         (question['options'] as List<dynamic>? ?? [])
@@ -370,6 +373,12 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                         ),
                       ),
 
+                      if (!isMultipleChoice && keyPoints.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Text('핵심 정답 요소', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 6),
+                        for (final point in keyPoints) Text('• $point'),
+                      ],
                       const SizedBox(height: 12),
 
                       Text(

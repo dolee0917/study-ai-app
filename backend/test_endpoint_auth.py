@@ -1,4 +1,5 @@
 import json
+from backend.test_quiz_validation import valid_questions
 import unittest
 from unittest.mock import Mock, patch
 
@@ -60,7 +61,7 @@ class EndpointAuthenticationTests(unittest.TestCase):
 
     def test_valid_token_allows_both_endpoints(self):
         generate = self.gemini_client.return_value.models.generate_content
-        generate.side_effect = [Mock(text="summary"), Mock(text=json.dumps({"questions": []}))]
+        generate.side_effect = [Mock(text="summary"), Mock(text=json.dumps({"questions": valid_questions()}))]
         with patch.object(firebase_auth, "get_firebase_app", return_value=object()), \
                 patch.object(firebase_auth.auth, "verify_id_token", return_value={"uid": "verified-user"}) as verify:
             summary = self.request("/summarize", "Bearer valid")
@@ -68,9 +69,22 @@ class EndpointAuthenticationTests(unittest.TestCase):
         self.assertEqual(summary.status_code, 200)
         self.assertEqual(summary.json(), {"summary": "summary"})
         self.assertEqual(quiz.status_code, 200)
-        self.assertEqual(quiz.json(), {"questions": []})
+        self.assertEqual(quiz.json(), {"questions": valid_questions()})
         self.assertEqual(verify.call_count, 2)
         self.assertEqual(generate.call_count, 2)
+
+    def test_invalid_generated_quiz_returns_existing_error_response(self):
+        questions = valid_questions()
+        questions[0]["answer"] = "not an option"
+        generate = self.gemini_client.return_value.models.generate_content
+        generate.return_value = Mock(text=json.dumps({"questions": questions}))
+        with patch.object(firebase_auth, "get_firebase_app", return_value=object()), \
+                patch.object(firebase_auth.auth, "verify_id_token", return_value={"uid": "verified-user"}):
+            response = self.request("/generate-quiz", "Bearer valid")
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(set(response.json()), {"detail", "code"})
+        self.assertEqual(response.json()["code"], "AI_INVALID_RESPONSE")
+        generate.assert_called_once()
 
     def test_configuration_and_certificate_failure_block_both_endpoints(self):
         for path in ("/summarize", "/generate-quiz"):

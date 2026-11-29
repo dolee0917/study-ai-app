@@ -1,4 +1,5 @@
 import json
+from backend.test_quiz_validation import valid_questions
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -137,7 +138,7 @@ class RateLimitEndpointTests(unittest.TestCase):
     def test_retries_count_once_and_gemini_429_has_distinct_code(self):
         generate = self.gemini.return_value.models.generate_content
         unavailable = errors.APIError(503, {"error": {"code": 503}})
-        generate.side_effect = [unavailable, Mock(text=json.dumps({"questions": []}))]
+        generate.side_effect = [unavailable, Mock(text=json.dumps({"questions": valid_questions()}))]
         self.assertEqual(self.post("/generate-quiz").status_code, 200)
         self.assertEqual(generate.call_count, 2)
         self.assertEqual(len(self.limiter._users["alice"]), 1)

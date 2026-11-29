@@ -1,4 +1,5 @@
 import json
+from backend.test_quiz_validation import valid_questions
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -112,9 +113,9 @@ class SummaryFallbackTest(unittest.TestCase):
         self.assertEqual(self.generate.call_count, 3)
 
     def test_quiz_keeps_existing_retry_policy_and_model(self):
-        self.generate.side_effect = [self.api_error(503), Mock(text=json.dumps({"questions": []}))]
+        self.generate.side_effect = [self.api_error(503), Mock(text=json.dumps({"questions": valid_questions()}))]
         self.assertEqual(generate_quiz(QuizRequest(text="테스트를 위한 강의 자료 내용입니다.")),
-                         {"questions": []})
+                         {"questions": valid_questions()})
         self.assertEqual(self.generate.call_count, 2)
         self.assertTrue(all(c.kwargs["model"] == "gemini-3.5-flash-lite"
                             for c in self.generate.call_args_list))

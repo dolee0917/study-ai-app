@@ -101,6 +101,19 @@ class StudyStorage {
     return normalized.isEmpty ? null : normalized;
   }
 
+  static List<String> normalizeKeyPoints(dynamic value, {dynamic type}) {
+    if (type == 'multiple_choice' || value is! List) return [];
+    final points = <String>[];
+    for (final item in value) {
+      if (item is! String) continue;
+      final point = item.trim();
+      if (point.isEmpty || points.contains(point)) continue;
+      points.add(point);
+      if (points.length == 5) break;
+    }
+    return points;
+  }
+
   static List<Map<String, dynamic>> prepareGeneratedQuestions(List<dynamic> questions) {
     final ids = <String>{};
     return questions.map((item) {
@@ -111,6 +124,7 @@ class StudyStorage {
         } while (!ids.add(id));
         return <String, dynamic>{
           ...question,
+          'keyPoints': normalizeKeyPoints(question['keyPoints'], type: question['type']),
           'questionId': id,
           'concept': normalizeConcept(question['concept']),
           'subConcept': normalizeConcept(question['subConcept']),
@@ -143,7 +157,8 @@ class StudyStorage {
         ...note,
         'questions': questions.map((question) {
           if (question is! Map) return question;
-          return {...question, 'difficulty': normalizeDifficulty(question['difficulty'])};
+          return {...question, 'difficulty': normalizeDifficulty(question['difficulty']),
+            'keyPoints': normalizeKeyPoints(question['keyPoints'], type: question['type'])};
         }).toList(),
       };
     }).toList();
@@ -294,7 +309,8 @@ class StudyStorage {
       'userId': uid,
       'id': _createResultId(results),
       'fileName': fileName,
-      'answers': answers,
+      'answers': answers.map((answer) => {...answer,
+        'keyPoints': normalizeKeyPoints(answer['keyPoints'], type: answer['type'])}).toList(),
       'correctCount': correctCount,
       'totalQuestions': answers.length,
       'subjectId': subjectId,
@@ -316,8 +332,17 @@ class StudyStorage {
   }
 
   // 저장된 복습 결과 목록 불러오기
-  static Future<List<Map<String, dynamic>>> loadQuizResults() =>
-      _owned('quiz_results');
+  static Future<List<Map<String, dynamic>>> loadQuizResults() async {
+    final results = await _owned('quiz_results');
+    return results.map((result) {
+      final answers = result['answers'];
+      if (answers is! List) return result;
+      return <String, dynamic>{...result, 'answers': answers.map((answer) {
+        if (answer is! Map) return answer;
+        return {...answer, 'keyPoints': normalizeKeyPoints(answer['keyPoints'], type: answer['type'])};
+      }).toList()};
+    }).toList();
+  }
 
   static Future<void> saveRetryResult({
     required String question,
@@ -366,6 +391,8 @@ class StudyStorage {
         'difficulty', 'type', 'options', 'explanation'])
         if (questionMetadata != null && questionMetadata.containsKey(key))
           key: questionMetadata[key],
+      if (questionMetadata != null && questionMetadata.containsKey('keyPoints'))
+        'keyPoints': normalizeKeyPoints(questionMetadata['keyPoints'], type: questionMetadata['type']),
     };
 
     results.insert(0, newResult);
@@ -740,6 +767,7 @@ class StudyStorage {
           'options': List<dynamic>.from(options),
           'correctAnswer': correct,
           'explanation': item['explanation'] is String ? item['explanation'] : '',
+          'keyPoints': normalizeKeyPoints(item['keyPoints'], type: item['type']),
           'difficulty': normalizeDifficulty(item['difficulty']),
           'fileName': fileName,
           'semesterCode': semesterCode,

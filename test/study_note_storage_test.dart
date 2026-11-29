@@ -11,7 +11,7 @@ void main() {
     {'type': 'multiple_choice', 'question': '문제', 'options': ['가', '나'],
       'answer': '가', 'explanation': '해설'},
   ];
-  final normalizedQuestions = questions.map((q) => {...q, 'difficulty': 'unspecified'}).toList();
+  final normalizedQuestions = questions.map((q) => {...q, 'difficulty': 'unspecified', 'keyPoints': <String>[]}).toList();
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -137,7 +137,7 @@ void main() {
     expect(loaded.map((q) => q['difficulty']),
         ['easy', 'medium', 'hard', 'unspecified', 'unspecified']);
     for (final question in loaded) {
-      final otherFields = Map<String, dynamic>.from(question)..remove('difficulty');
+      final otherFields = Map<String, dynamic>.from(question)..remove('difficulty')..remove('keyPoints');
       expect(otherFields, questions.single);
     }
     expect(prefs.getString('study_notes'), before);
@@ -179,6 +179,29 @@ void main() {
     expect((await StudyStorage.loadNotes()).single['questions'], stored);
     await save(id, items: generated);
     expect((await StudyStorage.loadOwnedNotes()).length, 1);
+  });
+
+  test('핵심 정답 요소를 정규화하고 노트와 풀이 기록에 보존한다', () async {
+    final points = [' first ', '', null, 1, 'second', 'first', 'third', 'fourth', 'fifth', 'sixth'];
+    expect(StudyStorage.normalizeKeyPoints(null), isEmpty);
+    expect(StudyStorage.normalizeKeyPoints('invalid'), isEmpty);
+    expect(StudyStorage.normalizeKeyPoints(points, type: 'multiple_choice'), isEmpty);
+    expect(StudyStorage.normalizeKeyPoints(points), ['first', 'second', 'third', 'fourth', 'fifth']);
+    final items = StudyStorage.prepareGeneratedQuestions([
+      {'type': 'short_answer', 'question': 'Q', 'answer': 'A', 'keyPoints': points},
+    ]);
+    await save('points', items: items);
+    final stored = ((await StudyStorage.loadNotes()).single['questions'] as List).single;
+    expect(stored['keyPoints'], ['first', 'second', 'third', 'fourth', 'fifth']);
+    expect(stored['questionId'], items.single['questionId']);
+    expect(stored['noteId'], 'points');
+    await StudyStorage.saveQuizResult(fileName: 'same.pdf',
+      answers: [Map<String, dynamic>.from(stored as Map)], correctCount: 0);
+    final answer = ((await StudyStorage.loadQuizResults()).single['answers'] as List).single;
+    expect(answer['keyPoints'], stored['keyPoints']);
+    StudyStorage.currentUserId = () => 'bob';
+    expect(await StudyStorage.loadNotes(), isEmpty);
+    expect(await StudyStorage.loadQuizResults(), isEmpty);
   });
 
   test('소유자 없는 노트와 다른 사용자 노트를 보존하고 본인 노트만 갱신한다', () async {

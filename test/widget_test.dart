@@ -113,11 +113,43 @@ void main() {
     await tester.enterText(find.byType(TextField), '식물이 빛으로 양분을 만드는 과정');
     await tapText(tester, '정답 확인');
     expect(find.text('모범답안 확인'), findsOneWidget);
+    expect(find.text('핵심 정답 요소'), findsNothing);
     expect(find.text('정답: 빛 에너지를 화학 에너지로 전환하는 과정'), findsOneWidget);
     expect(find.text('해설: 식물은 빛을 이용해 유기물을 합성합니다.'), findsOneWidget);
     expect(find.text('정답입니다!'), findsNothing);
     expect(find.text('오답입니다.'), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+  });
+
+  testWidgets('주관식 핵심 요소를 제출 후 표시하고 이력 및 재풀이에서 유지한다', (tester) async {
+    await openQuiz(tester, [{
+      'type': 'short_answer', 'question': '서술 문제', 'answer': '모범답안',
+      'explanation': '해설', 'keyPoints': [' 핵심 요소 ', '핵심 요소', '두 번째'],
+      'questionId': 'q1', 'noteId': 'n1', 'difficulty': 'easy',
+      'concept': '개념', 'subConcept': '세부',
+    }]);
+    expect(find.text('핵심 정답 요소'), findsNothing);
+    expect(find.text('• 핵심 요소'), findsNothing);
+    await tester.enterText(find.byType(TextField), '내 답안');
+    await tapText(tester, '정답 확인');
+    expect(find.text('핵심 정답 요소'), findsOneWidget);
+    expect(find.text('• 핵심 요소'), findsOneWidget);
+    await tapText(tester, '학습 결과 확인');
+    final result = (await StudyStorage.loadQuizResults()).single;
+    final answer = (result['answers'] as List).single;
+    expect(answer['isCorrect'], isNull);
+    expect(answer['keyPoints'], ['핵심 요소', '두 번째']);
+    expect(answer['questionId'], 'q1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: QuizHistoryDetailScreen(result: result)));
+    await tester.pumpAndSettle();
+    expect(find.text('핵심 정답 요소'), findsOneWidget);
+    expect(find.text('• 핵심 요소'), findsOneWidget);
+    await tapText(tester, '전체 문제 다시 풀기');
+    expect(find.text('핵심 정답 요소'), findsNothing);
+    await tester.enterText(find.byType(TextField), '다시 작성');
+    await tapText(tester, '정답 확인');
+    expect(find.text('• 핵심 요소'), findsOneWidget);
   });
 
   testWidgets('객관식과 주관식 결과에 식별자, 개념, 난이도를 저장한다', (tester) async {

@@ -1,4 +1,5 @@
 import json
+from backend.test_quiz_validation import valid_questions
 import unittest
 from unittest.mock import Mock, patch
 
@@ -55,17 +56,14 @@ class ConceptNormalizationTest(unittest.TestCase):
     @patch("backend.main.genai.Client")
     @patch("backend.main.api_key", "test-key")
     def test_generate_quiz_normalizes_legacy_response_and_requests_both_fields(self, client):
-        questions = [
-            {"type": "multiple_choice", "question": "Q", "options": ["A"],
-             "answer": "A", "explanation": "E", "difficulty": "medium"},
-            {"type": "short_answer", "question": "S", "options": [],
-             "answer": "A", "explanation": "E", "difficulty": "bad",
-             "concept": " 핵심 ", "subConcept": " 세부  개념 "},
-        ]
+        questions = valid_questions()
+        questions[0].pop("concept")
+        questions[0].pop("subConcept")
+        questions[1].update(difficulty="bad", concept=" 핵심 ", subConcept=" 세부  개념 ")
         generate = client.return_value.models.generate_content
         generate.return_value = Mock(text=json.dumps({"questions": questions}))
         result = generate_quiz(QuizRequest(text="학습 자료입니다. 충분한 길이입니다."))
-        self.assertEqual(len(result["questions"]), 2)
+        self.assertEqual(len(result["questions"]), 8)
         self.assertIsNone(result["questions"][0]["concept"])
         self.assertIsNone(result["questions"][0]["subConcept"])
         self.assertEqual(result["questions"][0]["answer"], "A")
