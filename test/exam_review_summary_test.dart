@@ -1,3 +1,4 @@
+import 'study_test_support.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final previous = StudyStorage.currentUserId;
     StudyStorage.currentUserId = () => 'candidate-count-test';
+    installStudyTestAuth();
     addTearDown(() => StudyStorage.currentUserId = previous);
     final q = {'type': 'multiple_choice', 'question': 'Q',
       'options': ['A', 'B'], 'answer': 'A'};

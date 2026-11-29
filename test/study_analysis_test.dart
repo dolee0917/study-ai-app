@@ -1,3 +1,4 @@
+import 'study_test_support.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StudyStorage.currentUserId = () => 'alice';
+    installStudyTestAuth();
   });
   tearDown(() => StudyStorage.currentUserId = original);
 

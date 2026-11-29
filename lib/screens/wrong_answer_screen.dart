@@ -1,3 +1,4 @@
+import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../services/study_storage.dart';
 import 'wrong_answer_retry_screen.dart';
@@ -20,7 +21,7 @@ class WrongAnswerScreen extends StatefulWidget {
       _WrongAnswerScreenState();
 }
 
-class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
+class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession<WrongAnswerScreen> {
   late Future<List<Map<String, dynamic>>> wrongAnswersFuture;
 
     String formatStudyDateTime(dynamic value) {
@@ -54,7 +55,9 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
 
   // 저장된 복습 결과에서 오답만 추출
   Future<List<Map<String, dynamic>>> loadWrongAnswers() async {
+    requireSession();
     final results = await StudyStorage.loadQuizResults();
+    requireSession();
 
     final List<Map<String, dynamic>> wrongAnswers = [];
 
@@ -102,6 +105,7 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
         fileName: answer['fileName']?.toString(),
       );
 
+      requireSession();
       if (consecutiveCorrect < 2) {
         activeWrongAnswers.add({
           ...answer,
@@ -136,6 +140,7 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     return Scaffold(
       appBar: AppBar(
         title: const Text('오답 노트'),
@@ -286,6 +291,7 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
                             width: double.infinity,
                             child: OutlinedButton.icon(                            
                               onPressed: () async {
+                                if (!sessionValid) return;
                                 await Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -295,7 +301,7 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> {
                                   ),
                                 );
 
-                                if (!mounted) return;
+                                if (!sessionValid) return;
 
                                 setState(() {
                                   wrongAnswersFuture = loadWrongAnswers();

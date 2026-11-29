@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'quiz_screen.dart';
+import 'study_session.dart';
 
 List<Map<String, dynamic>> restoreQuizQuestions(
   List<dynamic> answers,
@@ -30,7 +31,7 @@ List<Map<String, dynamic>> restoreQuizQuestions(
   }).toList();
 }
 
-class QuizHistoryDetailScreen extends StatelessWidget {
+class QuizHistoryDetailScreen extends StatefulWidget {
   const QuizHistoryDetailScreen({
     super.key,
     required this.result,
@@ -39,7 +40,17 @@ class QuizHistoryDetailScreen extends StatelessWidget {
   final Map<String, dynamic> result;
 
   @override
+  State<QuizHistoryDetailScreen> createState() => _QuizHistoryDetailScreenState();
+}
+
+class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
+    with StudySession<QuizHistoryDetailScreen> {
+  @override
   Widget build(BuildContext context) {
+    if (!sessionValid || widget.result['userId'] != sessionUid) {
+      return sessionExpired();
+    }
+    final result = widget.result;
     final fileName =
         result['fileName']?.toString() ?? '복습 문제';
 
@@ -58,6 +69,7 @@ class QuizHistoryDetailScreen extends StatelessWidget {
             onPressed: answers.isEmpty
                 ? null
                 : () {
+                    if (!sessionValid || result['userId'] != sessionUid) return;
                     final questions = restoreQuizQuestions(answers);
 
                     Navigator.push(

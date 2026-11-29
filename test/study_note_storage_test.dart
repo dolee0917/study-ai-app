@@ -1,3 +1,4 @@
+import 'study_test_support.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StudyStorage.currentUserId = () => 'alice';
+    installStudyTestAuth();
   });
   tearDown(() => StudyStorage.currentUserId = originalUser);
 
@@ -79,6 +81,47 @@ void main() {
     await Future.wait([save('one'), save('two'), save('three')]);
     expect((await StudyStorage.loadNotes()).map((note) => note['id']).toSet(),
       {'one', 'two', 'three'});
+  });
+
+  test('동시 일반 풀이와 재풀이 저장 시 각 결과와 기존 원본을 보존한다', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final legacy = {'id': 'old', 'answers': []};
+    final other = {'id': 'other', 'userId': 'bob', 'answers': []};
+    await prefs.setString('quiz_results', jsonEncode([legacy, other]));
+    await Future.wait([
+      for (var i = 0; i < 4; i++)
+        StudyStorage.saveQuizResult(fileName: '$i.pdf', answers: [], correctCount: 0),
+      for (final type in ['wrong_answer_retry', 'recommended_review'])
+        StudyStorage.saveRetryResult(question: 'Q', userAnswer: 'A',
+          correctAnswer: 'A', isCorrect: true, reviewType: type),
+    ]);
+    final quizzes = jsonDecode(prefs.getString('quiz_results')!) as List;
+    final retries = jsonDecode(prefs.getString('quiz_retry_results')!) as List;
+    expect(quizzes.length, 6);
+    expect(quizzes.where((q) => q['userId'] == 'alice').length, 4);
+    final oldRecords = quizzes.where((q) => q['id'] == 'old');
+    final otherRecords = quizzes.where((q) => q['id'] == 'other');
+    expect(oldRecords, hasLength(1));
+    expect(otherRecords, hasLength(1));
+    expect(oldRecords.single, equals(legacy));
+    expect(otherRecords.single, equals(other));
+    expect(retries, hasLength(2));
+    expect(retries.every((result) => result['userId'] == 'alice'), isTrue);
+    expect(retries.map((result) => result['reviewType']).toSet(),
+        {'wrong_answer_retry', 'recommended_review'});
+    final ids = [
+      ...quizzes.where((q) => q['userId'] == 'alice').map((q) => q['id']),
+      ...retries.map((result) => result['id']),
+    ];
+    expect(ids.toSet(), hasLength(ids.length));
+  });
+
+  test('직렬화 실패 뒤 대기열이 복구되어 다음 저장을 보존한다', () async {
+    final bad = save('bad', items: [Object()]);
+    final good = save('good');
+    await expectLater(bad, throwsA(isA<JsonUnsupportedObjectError>()));
+    await good;
+    expect((await StudyStorage.loadNotes()).map((n) => n['id']), ['good']);
   });
 
   test('난이도를 정규화해 읽고 다른 필드와 기존 저장 원본을 보존한다', () async {
@@ -168,7 +211,7 @@ void main() {
     expect(prefs.getString('quiz_results'), '[]');
   });
 
-  test('추천 후보에서 다른 사용자의 노트를 제외하고 무소유 노트는 유지한다', () async {
+  test('추천 후보에서 다른 사용자와 무소유 노트를 제외하고 원본은 유지한다', () async {
     final prefs = await SharedPreferences.getInstance();
     Map<String, dynamic> note(String id, String text, [String? uid]) => {
       'id': id, 'userId': ?uid, 'fileName': '$id.pdf',
@@ -176,13 +219,15 @@ void main() {
       'questions': [{'type': 'multiple_choice', 'question': text,
         'options': ['A', 'B'], 'answer': 'A'}],
     };
-    await prefs.setString('study_notes', jsonEncode([
+    final original = jsonEncode([
       note('own', '내 문제', 'alice'), note('other', '다른 문제', 'bob'),
       note('legacy', '이전 문제'),
-    ]));
+    ]);
+    await prefs.setString('study_notes', original);
     final candidates = await StudyStorage.getRecommendedReviewQuestions(
       semesterCode: '2026-1', subjectId: 'math', limit: 10);
-    expect(candidates.map((q) => q['question']).toSet(), {'내 문제', '이전 문제'});
+    expect(candidates.map((q) => q['question']).toSet(), {'내 문제'});
     expect((await StudyStorage.loadOwnedNotes()).single['id'], 'own');
+    expect(prefs.getString('study_notes'), original);
   });
 }

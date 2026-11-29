@@ -1,3 +1,4 @@
+import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../services/study_storage.dart';
 
@@ -25,7 +26,7 @@ class WrongAnswerRetryScreen extends StatefulWidget {
 }
 
 class _WrongAnswerRetryScreenState
-    extends State<WrongAnswerRetryScreen> {
+    extends State<WrongAnswerRetryScreen> with StudySession<WrongAnswerRetryScreen> {
   late final String? _sessionUserId;
   String? selectedAnswer;
   bool isAnswered = false;
@@ -52,7 +53,7 @@ class _WrongAnswerRetryScreenState
     });
 
     try {
-      if (_sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
+      if (!sessionValid || _sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
         throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
       }
       await StudyStorage.saveRetryResult(
@@ -68,15 +69,16 @@ class _WrongAnswerRetryScreenState
         fileName: widget.question['fileName']?.toString(),
         questionMetadata: widget.question,
         expectedUserId: _sessionUserId,
+        expectedSession: sessionSnapshot,
       );
-      if (!mounted) return;
+      if (!sessionValid) return;
       setState(() {
         isAnswered = true;
         isCorrect = result;
       });
       widget.onAnswerSaved?.call(result);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !sessionValid) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -91,6 +93,7 @@ class _WrongAnswerRetryScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     final question = widget.question;
 
     final options =
@@ -243,6 +246,7 @@ class _WrongAnswerRetryScreenState
                   width: double.infinity,
                   child: OutlinedButton(
                     onPressed: () {
+                      if (!sessionValid) return;
                       if (widget.onCompleted != null) {
                         widget.onCompleted!();
                       } else {

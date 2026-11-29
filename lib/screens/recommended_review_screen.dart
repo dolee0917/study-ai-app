@@ -1,3 +1,4 @@
+import 'study_session.dart';
 import 'package:flutter/material.dart';
 
 import '../services/study_storage.dart';
@@ -21,7 +22,7 @@ class RecommendedReviewScreen extends StatefulWidget {
   State<RecommendedReviewScreen> createState() => _RecommendedReviewScreenState();
 }
 
-class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> {
+class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with StudySession<RecommendedReviewScreen> {
   late final Future<List<Map<String, dynamic>>> _questions;
   late final String? _sessionUserId;
   int _index = 0;
@@ -41,10 +42,11 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: _questions,
       builder: (context, snapshot) {
-        if (_sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
+        if (!sessionValid || _sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
           return Scaffold(
             appBar: AppBar(title: const Text('추천 복습')),
             body: const Center(child: Text('로그인 사용자가 변경되었습니다. 복습을 다시 시작해주세요.')),
@@ -111,10 +113,12 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> {
           isRecommendedReview: true,
           currentNumber: _index + 1,
           totalCount: questions.length,
-          onAnswerSaved: (result) => _results.putIfAbsent(currentIndex, () => result),
+          onAnswerSaved: (result) {
+            if (sessionValid) _results.putIfAbsent(currentIndex, () => result);
+          },
           onCompleted: () {
-            if (StudyStorage.currentUserId() != _sessionUserId) {
-              setState(() {});
+            if (!sessionValid || StudyStorage.currentUserId() != _sessionUserId) {
+              if (mounted) setState(() {});
               return;
             }
             if (_completed || _index != currentIndex || !_results.containsKey(currentIndex)) return;

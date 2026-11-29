@@ -1,4 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'study_test_support.dart';
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_ai_app/screens/quiz_screen.dart';
 import 'dart:convert';
@@ -8,11 +11,21 @@ import 'package:study_ai_app/screens/quiz_history_detail_screen.dart';
 import 'package:study_ai_app/screens/wrong_answer_screen.dart';
 import 'package:study_ai_app/screens/wrong_answer_retry_screen.dart';
 
+class _TestUser implements User {
+  _TestUser(this.uid);
+  @override
+  final String uid;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final originalUser = StudyStorage.currentUserId;
+  late StreamController<User?> authEvents;
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StudyStorage.currentUserId = () => 'alice';
+    authEvents = installStudyTestAuth();
   });
   tearDown(() => StudyStorage.currentUserId = originalUser);
   // 화면을 직접 실행해 Firebase와 외부 API 호출을 피합니다.
@@ -118,10 +131,25 @@ void main() {
     await tapText(tester, '부산');
     await tapText(tester, '정답 확인');
     await tapText(tester, '다음 문제');
+    expect(find.text('2 / 2 문제'), findsOneWidget);
+    expect(StudyStorage.currentUserId(), 'alice');
     await tester.enterText(find.byType(TextField), '내 답안');
     await tapText(tester, '정답 확인');
+    expect(find.text('모범답안 확인'), findsOneWidget);
+    final completeButton = find.widgetWithText(ElevatedButton, '학습 결과 확인');
+    await tester.ensureVisible(completeButton);
+    await tester.pump();
+    expect(completeButton.hitTestable(), findsOneWidget);
+    expect(tester.widget<ElevatedButton>(completeButton).onPressed, isNotNull);
     await tapText(tester, '학습 결과 확인');
-    final answers = (await StudyStorage.loadQuizResults()).single['answers'] as List;
+    expect(find.textContaining('복습 결과 저장에 실패했습니다'), findsNothing);
+    expect(find.text('로그인 사용자가 변경되었습니다. 다시 시작해주세요.'), findsNothing);
+    expect(find.text('복습 완료!'), findsOneWidget);
+    final results = await StudyStorage.loadQuizResults();
+    expect(results, hasLength(1));
+    expect(results.single['userId'], 'alice');
+    final answers = results.single['answers'] as List;
+    expect(answers, hasLength(2));
     expect(answers[0]['questionId'], 'mc-id');
     expect(answers[0]['noteId'], 'note');
     expect(answers[0]['concept'], '핵심');
@@ -142,9 +170,11 @@ void main() {
     await tapText(tester, '정답 확인');
     StudyStorage.currentUserId = () => 'bob';
     await tapText(tester, '학습 결과 확인');
+    authEvents.add(_TestUser('bob'));
+    await tester.pump();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('quiz_results'), isNull);
-    expect(find.textContaining('복습 결과 저장에 실패했습니다'), findsOneWidget);
+    expect(find.text('로그인 사용자가 변경되었습니다. 다시 시작해주세요.'), findsOneWidget);
   });
 
   testWidgets('기존 문제에 없는 식별자와 개념을 생성하지 않는다', (tester) async {

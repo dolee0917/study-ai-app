@@ -1,5 +1,8 @@
-﻿import 'dart:convert';
+import 'study_test_support.dart';
+import 'dart:convert';
+import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,12 +10,41 @@ import 'package:study_ai_app/screens/recommended_review_screen.dart';
 import 'package:study_ai_app/screens/wrong_answer_retry_screen.dart';
 import 'package:study_ai_app/services/study_storage.dart';
 
+class _TestPreferences implements StudyPreferences {
+  bool failNextWrite = false;
+
+  @override
+  Future<String?> getString(String key) async =>
+      (await SharedPreferences.getInstance()).getString(key);
+
+  @override
+  Future<bool> setString(String key, String value) async {
+    if (failNextWrite) {
+      failNextWrite = false;
+      return false;
+    }
+    return (await SharedPreferences.getInstance()).setString(key, value);
+  }
+}
+
+class _TestUser implements User {
+  _TestUser(this.uid);
+  @override
+  final String uid;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final originalUser = StudyStorage.currentUserId;
+  late _TestPreferences preferences;
+  late StreamController<User?> authEvents;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StudyStorage.currentUserId = () => 'test-user';
+    preferences = _TestPreferences();
+    authEvents = installStudyTestAuth(preferences: preferences);
   });
   tearDown(() => StudyStorage.currentUserId = originalUser);
 
@@ -20,7 +52,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('study_notes', jsonEncode([
       {
-        'id': 'session', 'fileName': 'book.pdf',
+        'id': 'session', 'userId': 'test-user', 'fileName': 'book.pdf',
         'semesterCode': '2026-1', 'subjectId': 'math',
         'questions': [
           for (var i = 0; i < count; i++)
@@ -76,7 +108,7 @@ void main() {
 
   testWidgets('저장 실패는 완료되지 않으며 재시도할 수 있다', (tester) async {
     await startReview(tester, 1);
-    StudyStorage.currentUserId = () => null;
+    preferences.failNextWrite = true;
     await tester.tap(find.text('A'));
     await tester.tap(find.text('정답 확인하기'));
     await tester.pumpAndSettle();
@@ -87,7 +119,6 @@ void main() {
     expect(prefs.getString('quiz_retry_results'), isNull);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    StudyStorage.currentUserId = () => 'test-user';
     await tester.tap(find.text('정답 확인하기'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('복습 완료'));
@@ -126,7 +157,7 @@ void main() {
   testWidgets('사전 조회한 맞춤 문제를 사용하고 풀이 결과로 취약 상태를 해제한다', (tester) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('study_notes', jsonEncode([{
-      'id': 'note', 'fileName': 'book.pdf', 'semesterCode': '2026-1', 'subjectId': 'math',
+      'id': 'note', 'userId': 'test-user', 'fileName': 'book.pdf', 'semesterCode': '2026-1', 'subjectId': 'math',
       'questions': [{'type': 'multiple_choice', 'question': 'Q', 'options': ['A', 'B'],
         'answer': 'A', 'difficulty': 'easy', 'questionId': 'q1', 'noteId': 'note',
         'concept': '핵심', 'subConcept': '세부'}],
@@ -194,7 +225,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('study_notes', jsonEncode([
       {
-        'id': 'note',
+        'id': 'note', 'userId': 'test-user',
         'fileName': 'book.pdf',
         'semesterCode': '2026-1',
         'subjectId': 'math',
@@ -272,7 +303,7 @@ void main() {
     await tester.pumpAndSettle();
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('quiz_retry_results'), isNull);
-    expect(find.text('재풀이 결과를 저장하지 못했습니다.'), findsOneWidget);
+    expect(find.text('로그인 사용자가 변경되었습니다. 다시 시작해주세요.'), findsOneWidget);
   });
 
   testWidgets('추천 복습에서 계정 변경 후 다음 문제와 저장을 차단한다', (tester) async {
@@ -283,8 +314,9 @@ void main() {
     StudyStorage.currentUserId = () => 'other-user';
     await tester.ensureVisible(find.text('다음 문제'));
     await tester.tap(find.text('다음 문제'));
+    authEvents.add(_TestUser('other-user'));
     await tester.pumpAndSettle();
-    expect(find.text('로그인 사용자가 변경되었습니다. 복습을 다시 시작해주세요.'), findsOneWidget);
+    expect(find.text('로그인 사용자가 변경되었습니다. 다시 시작해주세요.'), findsOneWidget);
     expect(find.text('Q1'), findsNothing);
     final prefs = await SharedPreferences.getInstance();
     final results = jsonDecode(prefs.getString('quiz_retry_results')!) as List;

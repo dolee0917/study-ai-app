@@ -1,3 +1,4 @@
+import 'study_session.dart';
 
 import 'package:flutter/material.dart';
 import '../services/study_storage.dart';
@@ -21,7 +22,7 @@ class QuizScreen extends StatefulWidget {
   State<QuizScreen> createState() => _QuizScreenState();
 }
 
-class _QuizScreenState extends State<QuizScreen> {
+class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   late final String? _sessionUserId;
   int currentIndex = 0;
   int correctCount = 0;
@@ -70,6 +71,7 @@ class _QuizScreenState extends State<QuizScreen> {
   }
   
   void checkAnswer() {
+    if (!sessionValid) return;
     // 이미 정답을 확인한 문제는 중복 기록하지 않음
     if (isAnswered) return;
 
@@ -119,6 +121,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
 
   void nextQuestion() {
+    if (!sessionValid) return;
     if (currentIndex < widget.questions.length - 1) {
       setState(() {
         currentIndex++;
@@ -134,7 +137,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   
   Future<void> saveQuizHistory() async {
-    if (_sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
+    if (!sessionValid || _sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
       throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
     }
     await StudyStorage.saveQuizResult(
@@ -144,6 +147,7 @@ class _QuizScreenState extends State<QuizScreen> {
       subjectId: widget.subjectId,
       semesterCode: widget.semesterCode,
       expectedUserId: _sessionUserId,
+      expectedSession: sessionSnapshot,
     );
   }
   
@@ -152,7 +156,7 @@ class _QuizScreenState extends State<QuizScreen> {
     try {
       await saveQuizHistory();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !sessionValid) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -162,13 +166,25 @@ class _QuizScreenState extends State<QuizScreen> {
       return;
     }
 
-    if (!mounted) return;
+    if (!mounted || !sessionValid) return;
 
     // 기존 복습 완료 팝업 표시
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => AnimatedBuilder(
+        animation: StudyStorage.authSession,
+        builder: (context, child) {
+          if (!sessionValid) {
+            return AlertDialog(
+              content: const Text('로그인 사용자가 변경되었습니다.'),
+              actions: [TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('확인'),
+              )],
+            );
+          }
+          return AlertDialog(
         title: const Text('복습 완료!'),
         content: Text(
           '총 ${widget.questions.length}문제를 '
@@ -181,11 +197,13 @@ class _QuizScreenState extends State<QuizScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
-              Navigator.pop(context);
+              if (mounted) Navigator.pop(this.context);
             },
             child: const Text('학습 노트로 돌아가기'),
           ),
         ],
+          );
+        },
       ),
     );
   }
@@ -193,6 +211,7 @@ class _QuizScreenState extends State<QuizScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     if (widget.questions.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('복습 문제')),
@@ -233,6 +252,9 @@ class _QuizScreenState extends State<QuizScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              LinearProgressIndicator(
+                value: (currentIndex + 1) /
+                    widget.questions.length,),
 
               const SizedBox(height: 12),
 

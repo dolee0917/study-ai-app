@@ -3,6 +3,27 @@ import 'dart:async';
 import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/foundation.dart';
+import 'study_auth_session.dart';
+
+abstract class StudyPreferences {
+  Future<String?> getString(String key);
+  Future<bool> setString(String key, String value);
+}
+
+class _DeviceStudyPreferences implements StudyPreferences {
+  SharedPreferences? _instance;
+
+  @override
+  Future<String?> getString(String key) async {
+    _instance = await SharedPreferences.getInstance();
+    return _instance!.getString(key);
+  }
+
+  @override
+  Future<bool> setString(String key, String value) =>
+      _instance!.setString(key, value);
+}
 
 class StudyStorage {
   static const int maxCustomReviewQuestionCount = 20;
@@ -11,11 +32,67 @@ class StudyStorage {
       FirebaseAuth.instance.currentUser?.uid;
 
   static const String _storageKey = 'study_notes';
-  static Future<void> _noteWrites = Future.value();
+  static Future<void>? _writes;
+  static int _pendingWrites = 0;
+  static int _lastResultMicros = 0;
+  static StudyAuthSession? _authSession;
+  static StudyAuthSession get authSession => _authSession ??= StudyAuthSession(
+    () => currentUserId(), FirebaseAuth.instance.authStateChanges(),
+  );
+  static StudyPreferences _preferences = _DeviceStudyPreferences();
 
-  static String createQuestionId() {
+  @visibleForTesting
+  static void configureForTesting({required StudyAuthSession session,
+      StudyPreferences? preferences}) {
+    assert(() {
+      if (_authSession != null) throw StateError('Reset the test session first.');
+      _authSession = session;
+      _preferences = preferences ?? _DeviceStudyPreferences();
+      return true;
+    }());
+  }
+
+  @visibleForTesting
+  static Future<void> resetForTesting() async {
+    if (kReleaseMode) throw StateError('Test configuration is unavailable.');
+    if (_pendingWrites != 0) await _writes!;
+    _authSession?.dispose();
+    _authSession = null;
+    _preferences = _DeviceStudyPreferences();
+    _writes = null;
+  }
+
+  static Future<T> _serializeWrite<T>(Future<T> Function() write) async {
+    final previous = _writes;
+    final completed = Completer<void>();
+    _writes = completed.future;
+    _pendingWrites++;
+    try {
+      if (previous != null) await previous;
+      return await write();
+    } finally {
+      completed.complete();
+      _pendingWrites--;
+      if (identical(_writes, completed.future)) _writes = null;
+    }
+  }
+
+  static String _randomId() {
     final random = Random.secure();
     return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  static String createQuestionId() => _randomId();
+
+  static String _createResultId(List<dynamic> records) {
+    final existing = records.whereType<Map>().map((record) => record['id']).toSet();
+    String id;
+    do {
+      final now = DateTime.now().microsecondsSinceEpoch;
+      _lastResultMicros = now > _lastResultMicros ? now : _lastResultMicros + 1;
+      id = '$_lastResultMicros-${_randomId()}';
+    } while (existing.contains(id));
+    return id;
   }
 
   static String? normalizeConcept(dynamic value) {
@@ -42,21 +119,11 @@ class StudyStorage {
       }).toList();
   }
 
-  static Future<List<Map<String, dynamic>>> loadOwnedNotes() async {
-    final uid = currentUserId();
-    if (uid == null) return [];
-    final notes = await loadNotes();
+  static void _checkUser(String? uid) {
     if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
-    return notes.where((note) => note['userId'] == uid).toList();
   }
 
-  static Future<List<Map<String, dynamic>>> _loadCompatibleNotes() async {
-    final uid = currentUserId();
-    if (uid == null) return [];
-    final notes = await loadNotes();
-    if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
-    return notes.where((note) => note['userId'] == null || note['userId'] == uid).toList();
-  }
+  static Future<List<Map<String, dynamic>>> loadOwnedNotes() => loadNotes();
 
   // 저장된 학습 노트 목록 불러오기
   static String normalizeDifficulty(dynamic value) =>
@@ -65,8 +132,11 @@ class StudyStorage {
           : 'unspecified';
 
   static Future<List<Map<String, dynamic>>> loadNotes() async {
+    final uid = currentUserId();
+    if (uid == null) return [];
     final notes = await _loadRawNotes();
-    return notes.map((note) {
+    _checkUser(uid);
+    return notes.where((note) => note['userId'] == uid).map((note) {
       final questions = note['questions'];
       if (questions is! List) return note;
       return <String, dynamic>{
@@ -80,8 +150,7 @@ class StudyStorage {
   }
 
   static Future<List<Map<String, dynamic>>> _loadRawNotes() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedData = prefs.getString(_storageKey);
+    final savedData = await _preferences.getString(_storageKey);
 
     if (savedData == null) {
       return [];
@@ -104,21 +173,19 @@ class StudyStorage {
     String? semesterCode,
     String? noteId,
     String? expectedUserId,
+    StudyAuthSnapshot? expectedSession,
   }) async {
-    final uid = currentUserId();
+    final session = expectedSession ?? authSession.capture();
+    authSession.check(session);
+    final uid = session.uid;
     if (uid == null || (expectedUserId != null && expectedUserId != uid)) {
       throw StateError('로그인 사용자를 확인할 수 없습니다.');
     }
-    final previous = _noteWrites;
-    final completed = Completer<void>();
-    _noteWrites = completed.future;
-    await previous;
-    try {
-    final prefs = await SharedPreferences.getInstance();
-
+    return _serializeWrite(() async {
+    authSession.check(session);
     final notes = await _loadRawNotes();
 
-    if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
+    authSession.check(session);
 
     final id = noteId ?? DateTime.now().microsecondsSinceEpoch.toString();
     final index = notes.indexWhere((note) => note['id'] == id);
@@ -160,16 +227,15 @@ class StudyStorage {
       notes[index] = newNote;
     }
 
-    if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
-    final success = await prefs.setString(_storageKey, jsonEncode(notes));
+    authSession.check(session);
+    final success = await _preferences.setString(_storageKey, jsonEncode(notes));
+    authSession.check(session);
 
     if (!success) {
       throw Exception('학습 노트를 저장하지 못했습니다.');
     }
     return id;
-    } finally {
-      completed.complete();
-    }
+    });
   }
 
   static Future<String> findExistingNoteId({
@@ -179,7 +245,10 @@ class StudyStorage {
     String? subjectId,
     String? semesterCode,
   }) async {
-    final matches = (await loadOwnedNotes()).where((note) =>
+    final uid = currentUserId();
+    final notes = await loadOwnedNotes();
+    _checkUser(uid);
+    final matches = notes.where((note) =>
         note['fileName'] == fileName && note['summaryText'] == summaryText &&
         note['originalText'] == originalText && note['subjectId'] == subjectId &&
         note['semesterCode'] == semesterCode).toList();
@@ -199,19 +268,20 @@ class StudyStorage {
     String? subjectId,
     String? semesterCode,
     String? expectedUserId,
+    StudyAuthSnapshot? expectedSession,
   }) async {
-    final uid = currentUserId();
+    final session = expectedSession ?? authSession.capture();
+    authSession.check(session);
+    final uid = session.uid;
     if (uid == null) throw StateError('로그인이 필요합니다.');
     if (expectedUserId != null && expectedUserId != uid) {
       throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
     }
-    final prefs = await SharedPreferences.getInstance();
-    if (currentUserId() != uid) {
-      throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
-    }
-
+    await _serializeWrite(() async {
+    authSession.check(session);
     // 기존 복습 결과 불러오기
-    final savedData = prefs.getString('quiz_results');
+    final savedData = await _preferences.getString('quiz_results');
+    authSession.check(session);
 
     List<dynamic> results = [];
 
@@ -222,7 +292,7 @@ class StudyStorage {
     // 새로운 복습 결과
     final newResult = {
       'userId': uid,
-      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'id': _createResultId(results),
       'fileName': fileName,
       'answers': answers,
       'correctCount': correctCount,
@@ -235,14 +305,14 @@ class StudyStorage {
     // 최신 결과가 맨 위에 표시되도록 저장
     results.insert(0, newResult);
 
-    if (currentUserId() != uid) {
-      throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
-    }
-    final success = await prefs.setString('quiz_results', jsonEncode(results));
+    authSession.check(session);
+    final success = await _preferences.setString('quiz_results', jsonEncode(results));
+    authSession.check(session);
 
     if (!success) {
       throw Exception('복습 결과를 저장하지 못했습니다.');
     }
+    });
   }
 
   // 저장된 복습 결과 목록 불러오기
@@ -260,20 +330,21 @@ class StudyStorage {
     String reviewType = 'wrong_answer_retry',
     Map<String, dynamic>? questionMetadata,
     String? expectedUserId,
+    StudyAuthSnapshot? expectedSession,
   }) async {
-    final uid = currentUserId();
+    final session = expectedSession ?? authSession.capture();
+    authSession.check(session);
+    final uid = session.uid;
     if (uid == null) throw StateError('로그인이 필요합니다.');
     if (expectedUserId != null && expectedUserId != uid) {
       throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
     }
-    final prefs = await SharedPreferences.getInstance();
-    if (currentUserId() != uid) {
-      throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
-    }
-
+    await _serializeWrite(() async {
+    authSession.check(session);
     const storageKey = 'quiz_retry_results';
 
-    final savedData = prefs.getString(storageKey);
+    final savedData = await _preferences.getString(storageKey);
+    authSession.check(session);
 
     final List<dynamic> results = savedData == null
         ? []
@@ -281,7 +352,7 @@ class StudyStorage {
 
     final newResult = {
       'userId': uid,
-      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'id': _createResultId(results),
       'question': question,
       'userAnswer': userAnswer,
       'correctAnswer': correctAnswer,
@@ -299,22 +370,22 @@ class StudyStorage {
 
     results.insert(0, newResult);
 
-    if (currentUserId() != uid) {
-      throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
-    }
-    final success = await prefs.setString(storageKey, jsonEncode(results));
+    authSession.check(session);
+    final success = await _preferences.setString(storageKey, jsonEncode(results));
+    authSession.check(session);
 
     if (!success) {
       throw Exception('재풀이 결과를 저장하지 못했습니다.');
     }
+    });
   }
 
   // 동일 문제의 연속 정답 횟수 계산
   static Future<List<Map<String, dynamic>>> _owned(String key) async {
     final uid = currentUserId();
     if (uid == null) return [];
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(key);
+    final raw = await _preferences.getString(key);
+    _checkUser(uid);
     if (raw == null) return [];
     final decoded = jsonDecode(raw);
     if (decoded is! List) throw FormatException('$key: 목록 형식 오류');
@@ -335,7 +406,7 @@ class StudyStorage {
   // 이력에는 노트 ID가 없으므로 같은 이력 키의 보기·정답이 다르면 구분할 수 없다.
   static Future<Map<String, Set<String>>> _candidateVariants() async {
     final variants = <String, Set<String>>{};
-    for (final note in await _loadCompatibleNotes()) {
+    for (final note in await loadOwnedNotes()) {
       final questions = note['questions'];
       if (questions is! List || note['fileName'] is! String ||
           (note['fileName'] as String).trim().isEmpty) {
@@ -365,8 +436,12 @@ class StudyStorage {
   }
 
   static Future<List<Map<String, dynamic>>> _attempts() async {
+    final uid = currentUserId();
+    if (uid == null) return [];
     final quizzes = await loadQuizResults();
+    _checkUser(uid);
     final retries = await _owned('quiz_retry_results');
+    _checkUser(uid);
     return [
       for (final q in quizzes)
         for (final a in (q['answers'] as List<dynamic>? ?? []))
@@ -401,29 +476,40 @@ class StudyStorage {
   static Future<Map<String, dynamic>> getMultipleChoiceStats({
     String? subjectId,
     String? semesterCode,
-  }) async => _stats(
-    (await _attempts())
+  }) async {
+    final uid = currentUserId();
+    final attempts = await _attempts();
+    _checkUser(uid);
+    return _stats(
+    attempts
         .where(
           (a) =>
               (subjectId == null || a['subjectId'] == subjectId) &&
               (semesterCode == null || a['semesterCode'] == semesterCode),
         )
         .toList(),
-  );
+    );
+  }
 
   static Future<double> getMultipleChoiceAccuracy({
     String? subjectId,
     String? semesterCode,
-  }) async =>
-      (await getMultipleChoiceStats(
+  }) async {
+    final uid = currentUserId();
+    final stats = await getMultipleChoiceStats(
             subjectId: subjectId,
             semesterCode: semesterCode,
-          ))['accuracy']
-          as double;
+          );
+    _checkUser(uid);
+    return stats['accuracy'] as double;
+  }
 
   static Future<List<Map<String, dynamic>>> getSubjectAccuracyStats() async {
+    final uid = currentUserId();
     final groups = <String, List<Map<String, dynamic>>>{};
-    for (final a in await _attempts()) {
+    final attempts = await _attempts();
+    _checkUser(uid);
+    for (final a in attempts) {
       groups
           .putIfAbsent(
             jsonEncode([a['semesterCode'], a['subjectId']]),
@@ -445,7 +531,10 @@ class StudyStorage {
     final uid = currentUserId();
     final groups = <String, List<Map<String, dynamic>>>{};
     final variants = await _candidateVariants();
-    for (final a in await _attempts()) {
+    _checkUser(uid);
+    final attempts = await _attempts();
+    _checkUser(uid);
+    for (final a in attempts) {
       final file = a['fileName'];
       final question = a['question'];
       if (file is! String || file.trim().isEmpty ||
@@ -518,7 +607,9 @@ class StudyStorage {
 
     // 취약 문제 해소율 계산
   static Future<Map<String, dynamic>> getWeakQuestionResolutionStats() async {
+    final uid = currentUserId();
     final questions = await getQuestionAnalysis();
+    _checkUser(uid);
 
     // 한 번이라도 오답이 발생한 고유 문제
     final weakQuestions = questions
@@ -548,7 +639,9 @@ class StudyStorage {
     required String semesterCode,
     required String subjectId,
   }) async {
+    final uid = currentUserId();
     final questions = await getQuestionAnalysis();
+    _checkUser(uid);
     final weakQuestions = questions.where(
       (question) =>
           question['semesterCode'] == semesterCode &&
@@ -569,6 +662,8 @@ class StudyStorage {
     };
   }
 
+
+
   static Future<List<Map<String, dynamic>>> getRecommendedReviewQuestions({
     required String semesterCode,
     required String subjectId,
@@ -583,9 +678,14 @@ class StudyStorage {
     required String semesterCode,
     required String subjectId,
     String? difficulty,
-  }) async => (await _getRecommendedReviewQuestions(
+  }) async {
+    final uid = currentUserId();
+    final questions = await _getRecommendedReviewQuestions(
     semesterCode: semesterCode, subjectId: subjectId, difficulty: difficulty,
-  )).length;
+    );
+    _checkUser(uid);
+    return questions.length;
+  }
 
   static Future<List<Map<String, dynamic>>> _getRecommendedReviewQuestions({
     required String semesterCode,
@@ -599,7 +699,9 @@ class StudyStorage {
       throw ArgumentError.value(difficulty, 'difficulty');
     }
     if (limit != null && limit <= 0) return [];
-    final notes = await _loadCompatibleNotes();
+    if (uid == null) return [];
+    final notes = await loadOwnedNotes();
+    _checkUser(uid);
     final candidates = <String, Map<String, dynamic>>{};
     final historyOwners = <String, Set<String>>{};
     final origins = <String, String>{};
@@ -713,6 +815,7 @@ class StudyStorage {
     String? semesterCode,
     String? fileName,
   }) async {
+    final uid = currentUserId();
     final key = _key({
       'question': question,
       'subjectId': subjectId,
@@ -720,8 +823,10 @@ class StudyStorage {
       'fileName': fileName,
     });
     final matches = (await getQuestionAnalysis()).where((a) => _key(a) == key);
+    _checkUser(uid);
     if (matches.isNotEmpty) return matches.first;
     final hasUnclassified = (await _attempts()).any((a) => _key(a) == key);
+    _checkUser(uid);
     return {'wrongCount': 0, 'consecutiveCorrect': 0,
       'status': hasUnclassified ? '판정 보류' : '정상'};
   }
@@ -731,40 +836,49 @@ class StudyStorage {
     String? subjectId,
     String? semesterCode,
     String? fileName,
-  }) async =>
-      (await _find(
+  }) async {
+    final uid = currentUserId();
+    final result = await _find(
             question: question,
             subjectId: subjectId,
             semesterCode: semesterCode,
             fileName: fileName,
-          ))['wrongCount']
-          as int;
+          );
+    _checkUser(uid);
+    return result['wrongCount'] as int;
+  }
 
   static Future<int> getConsecutiveCorrectCount({
     required String question,
     String? subjectId,
     String? semesterCode,
     String? fileName,
-  }) async =>
-      (await _find(
+  }) async {
+    final uid = currentUserId();
+    final result = await _find(
             question: question,
             subjectId: subjectId,
             semesterCode: semesterCode,
             fileName: fileName,
-          ))['consecutiveCorrect']
-          as int;
+          );
+    _checkUser(uid);
+    return result['consecutiveCorrect'] as int;
+  }
 
   static Future<String> getQuestionLearningStatus({
     required String question,
     String? subjectId,
     String? semesterCode,
     String? fileName,
-  }) async =>
-      (await _find(
+  }) async {
+    final uid = currentUserId();
+    final result = await _find(
             question: question,
             subjectId: subjectId,
             semesterCode: semesterCode,
             fileName: fileName,
-          ))['status']
-          as String;
+          );
+    _checkUser(uid);
+    return result['status'] as String;
+  }
 }

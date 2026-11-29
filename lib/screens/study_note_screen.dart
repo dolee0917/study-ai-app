@@ -1,10 +1,11 @@
+import 'study_session.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'dart:convert';
 import 'dart:math';
-import 'package:http/http.dart' as http;
 import 'quiz_screen.dart';
+import '../services/ai_api.dart';
 import '../services/study_storage.dart';
 import '../services/ai_error.dart';
 
@@ -18,6 +19,7 @@ class StudyNoteScreen extends StatefulWidget {
   final String? semesterCode;
   final String? noteId;
   final String? noteUserId;
+  final AiApiClient? apiClient;
 
   const StudyNoteScreen({
     super.key,
@@ -29,6 +31,7 @@ class StudyNoteScreen extends StatefulWidget {
     this.semesterCode,
     this.noteId,
     this.noteUserId,
+    this.apiClient,
   });
 
 
@@ -36,7 +39,7 @@ class StudyNoteScreen extends StatefulWidget {
   State<StudyNoteScreen> createState() => _StudyNoteScreenState();
 }
 
-class _StudyNoteScreenState extends State<StudyNoteScreen> {
+class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<StudyNoteScreen> {
   bool isGeneratingQuiz = false;
   List<dynamic> quizQuestions = [];
   bool isSaving = false;
@@ -53,8 +56,8 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> {
   }
 
   Future<String> _saveNote(List<dynamic> questions) async {
-    if (_screenUserId == null || StudyStorage.currentUserId() != _screenUserId ||
-        (widget.noteUserId != null && widget.noteUserId != _screenUserId)) {
+    if (!sessionValid || _screenUserId == null || StudyStorage.currentUserId() != _screenUserId ||
+        (widget.isFromHistory && widget.noteUserId != _screenUserId)) {
       throw StateError('학습 노트의 사용자를 확인할 수 없습니다.');
     }
     final id = _noteId ?? await StudyStorage.findExistingNoteId(
@@ -64,6 +67,7 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> {
       subjectId: widget.subjectId,
       semesterCode: widget.semesterCode,
     );
+    requireSession();
     final savedId = await StudyStorage.saveNote(
       noteId: id,
       fileName: widget.fileName,
@@ -73,7 +77,9 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> {
       subjectId: widget.subjectId,
       semesterCode: widget.semesterCode,
       expectedUserId: _screenUserId,
+      expectedSession: sessionSnapshot,
     );
+    requireSession();
     _noteId = savedId;
     return savedId;
   }
@@ -87,34 +93,14 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> {
     });
 
     try {
-        if (_screenUserId == null || StudyStorage.currentUserId() != _screenUserId ||
-            (widget.noteUserId != null && widget.noteUserId != _screenUserId)) {
+        if (!sessionValid || _screenUserId == null || StudyStorage.currentUserId() != _screenUserId ||
+            (widget.isFromHistory && widget.noteUserId != _screenUserId)) {
           throw StateError('학습 노트의 사용자를 확인할 수 없습니다.');
         }
-        // 실제 Galaxy S24에서 연결되는 PC의 IPv4 주소 사용
-        // 아래 주소는 예시이므로 반드시 변경하세요.
-        final url = Uri.parse(
-        'http://127.0.0.1:8000/generate-quiz',
-        );
+        final response = await (widget.apiClient ?? AiApiClient())
+            .generateQuiz(widget.originalText, sessionSnapshot);
 
-        final text = widget.originalText;
-
-        final response = await http.post(
-        url,
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-            'text': text.length > 30000
-                ? text.substring(0, 30000)
-                : text,
-        }),
-        ).timeout(const Duration(seconds: 240));
-
-        if (response.statusCode != 200) {
-        throw AiHttpException(response.statusCode, utf8.decode(response.bodyBytes, allowMalformed: true));
-        }
-
+        requireSession();
         final data = jsonDecode(
         utf8.decode(response.bodyBytes),
         );
@@ -140,13 +126,13 @@ if (responseQuestions.any((item) =>
 
 final generatedQuestions = StudyStorage.prepareGeneratedQuestions(responseQuestions);
 final savedNoteId = await _saveNote(generatedQuestions);
-if (StudyStorage.currentUserId() != _screenUserId) {
+if (!sessionValid || StudyStorage.currentUserId() != _screenUserId) {
   throw StateError('로그인 사용자가 변경되었습니다.');
 }
 for (final question in generatedQuestions) {
   question['noteId'] = savedNoteId;
 }
-if (!mounted) return;
+if (!mounted || !sessionValid) return;
 setState(() {
   quizQuestions = generatedQuestions;
   isSaved = true;
@@ -165,7 +151,7 @@ await Navigator.push(
 );
 
     } catch (e) {
-        if (!mounted) return;
+        if (!mounted || !sessionValid) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -192,7 +178,7 @@ await Navigator.push(
       try {
         await _saveNote(quizQuestions);
 
-        if (!mounted) return;
+        if (!mounted || !sessionValid) return;
 
         setState(() {
           isSaved = true;
@@ -204,7 +190,7 @@ await Navigator.push(
           ),
         );
       } catch (e) {
-        if (!mounted) return;
+        if (!mounted || !sessionValid) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -222,6 +208,9 @@ await Navigator.push(
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid || (widget.isFromHistory && widget.noteUserId != sessionUid)) {
+      return sessionExpired();
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI 학습 노트'),

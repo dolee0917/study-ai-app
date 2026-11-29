@@ -1,5 +1,7 @@
 """Firebase ID-token dependency for use by authenticated routes."""
 
+import logging
+
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -12,8 +14,12 @@ else:
     from firebase_admin_config import FirebaseConfigurationError, get_firebase_app
 
 
+_logger = logging.getLogger(__name__)
+
+
 class FirebaseAuthError(HTTPException):
     def __init__(self, status_code, code, detail):
+        _logger.warning("Firebase authentication failed: code=%s", code)
         self.code = code
         headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
         super().__init__(status_code=status_code, detail=detail, headers=headers)
@@ -48,6 +54,7 @@ def _verify_token(token: str) -> str:
     uid = claims.get("uid") if isinstance(claims, dict) else None
     if not isinstance(uid, str) or not uid.strip() or len(uid) > 128:
         raise FirebaseAuthError(401, "AUTH_TOKEN_INVALID", "유효하지 않은 인증 토큰입니다.")
+    _logger.warning("Firebase token verification: success")
     return uid
 
 
@@ -55,6 +62,7 @@ async def require_firebase_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> str:
+    _logger.warning("Firebase authentication request: received")
     header = request.headers.get("Authorization")
     if header is None:
         raise FirebaseAuthError(401, "AUTH_MISSING", "인증 토큰이 필요합니다.")

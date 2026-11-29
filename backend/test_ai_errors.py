@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from google.genai import errors
+import httpx
 
 from backend.main import QuizRequest, SummaryRequest, app, generate_quiz, summarize, require_firebase_user
 from backend.rate_limiter import RateLimiter
@@ -50,17 +51,29 @@ class AIErrorTest(unittest.TestCase):
                     self.assertNotIn('PRIVATE_SECRET', logs.getvalue())
 
     def test_final_503_and_fallback_failure_use_final_error(self):
-        self.generate.side_effect = [self.error(503)] * 4 + [self.error(429)]
+        self.generate.side_effect = [self.error(503)] * 2 + [self.error(429)]
         with self.assertRaises(HTTPException) as raised:
             summarize(SummaryRequest(text='test input long enough'))
         self.assertEqual((raised.exception.status_code, raised.exception.code), (429, 'AI_RATE_LIMIT'))
-        self.assertEqual(self.generate.call_count, 5)
+        self.assertEqual(self.generate.call_count, 3)
         self.generate.reset_mock()
         self.generate.side_effect = self.error(503)
         with self.assertRaises(HTTPException) as raised:
             generate_quiz(QuizRequest(text='test input long enough'))
         self.assertEqual((raised.exception.status_code, raised.exception.code), (503, 'AI_UNAVAILABLE'))
-        self.assertEqual(self.generate.call_count, 4)
+        self.assertEqual(self.generate.call_count, 2)
+
+    def test_timeout_maps_on_both_endpoints(self):
+        for endpoint, request in [(summarize, SummaryRequest(text='test input long enough')),
+                                  (generate_quiz, QuizRequest(text='test input long enough'))]:
+            for error in (self.error(504), httpx.ReadTimeout('PRIVATE_SECRET')):
+                with self.subTest(endpoint=endpoint.__name__, error=type(error).__name__):
+                    self.generate.reset_mock()
+                    self.generate.side_effect = error
+                    with self.assertRaises(HTTPException) as raised:
+                        endpoint(request)
+                    self.assertEqual((raised.exception.status_code, raised.exception.code), (504, 'AI_TIMEOUT'))
+                    self.assertEqual(self.generate.call_count, 3 if endpoint is summarize else 2)
 
     def test_empty_invalid_and_unknown(self):
         cases = [('', 'AI_EMPTY_RESPONSE'), ('not-json', 'AI_INVALID_RESPONSE'),

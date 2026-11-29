@@ -4,9 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'screens/study_home_screen.dart';
 import 'screens/study_note_screen.dart';
+import 'screens/study_session.dart';
 import 'services/ai_error.dart';
+import 'services/ai_api.dart';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/login_screen.dart';
@@ -106,7 +107,7 @@ class PdfUploadPage extends StatefulWidget {
   State<PdfUploadPage> createState() => _PdfUploadPageState();
 }
 
-class _PdfUploadPageState extends State<PdfUploadPage> {
+class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUploadPage> {
   String? selectedFileName;
   String extractedText = '';
   bool isPickingFile = false;
@@ -188,7 +189,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> {
   }
 
   Future<void> summarizePdf() async {
-  if (extractedText.trim().isEmpty ||
+  if (isSummarizing || !sessionValid || extractedText.trim().isEmpty ||
       extractedText.startsWith('추출된 텍스트가 없습니다.')) {
     return;
   }
@@ -198,19 +199,8 @@ class _PdfUploadPageState extends State<PdfUploadPage> {
   });
 
     try {
-      final url = Uri.parse('http://127.0.0.1:8000/summarize');
-
-      final response = await http
-          .post(
-            url,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'text': extractedText.length > 30000
-                  ? extractedText.substring(0, 30000)
-                  : extractedText,
-            }),
-          )
-          .timeout(const Duration(seconds: 240));
+      final response = await AiApiClient().summarize(extractedText, sessionSnapshot);
+      requireSession();
 
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -219,7 +209,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> {
           throw const FormatException('Invalid summary response');
         }
 
-        if (!mounted) return;
+        if (!mounted || !sessionValid) return;
 
         final generatedSummary = data['summary'] as String;
 
@@ -245,7 +235,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> {
         throw AiHttpException(response.statusCode, utf8.decode(response.bodyBytes, allowMalformed: true));
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !sessionValid) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(aiErrorMessage(e))),
@@ -259,6 +249,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     return Scaffold(
       appBar: AppBar(title: const Text('강의자료 업로드'), centerTitle: true),
       body: SingleChildScrollView(

@@ -30,36 +30,52 @@ class SummaryFallbackTest(unittest.TestCase):
         self.generate.return_value = Mock(text="요약")
         self.assertEqual(summarize(self.request), {"summary": "요약"})
         self.assertEqual(self.generate.call_count, 1)
-        self.assertEqual(self.generate.call_args.kwargs["model"], "gemini-3.8-flash")
+        self.assertEqual(self.generate.call_args.kwargs["model"], "gemini-3.6-flash")
+        self.sleep.assert_not_called()
+
+    def test_sdk_timeout_and_retry_configuration(self):
+        self.generate.return_value = Mock(text="summary")
+        summarize(self.request)
+        options = self.client.call_args.kwargs["http_options"]
+        self.assertEqual(options.timeout, 30000)
+        self.assertEqual(options.retry_options.attempts, 1)
+
+    def test_insufficient_budget_prevents_retry_and_fallback(self):
+        self.generate.side_effect = self.api_error(503)
+        clock = Mock(monotonic=Mock(side_effect=[0] + [71] * 20), sleep=self.sleep)
+        with patch("backend.main.time", clock):
+            with self.assertRaises(HTTPException):
+                summarize(self.request)
+        self.assertEqual(self.generate.call_count, 1)
         self.sleep.assert_not_called()
 
     def test_primary_503_then_success_does_not_call_fallback(self):
         self.generate.side_effect = [self.api_error(503), Mock(text="요약")]
         self.assertEqual(summarize(self.request), {"summary": "요약"})
         self.assertEqual(self.generate.call_count, 2)
-        self.assertTrue(all(c.kwargs["model"] == "gemini-3.8-flash"
+        self.assertTrue(all(c.kwargs["model"] == "gemini-3.6-flash"
                             for c in self.generate.call_args_list))
         self.sleep.assert_called_once_with(2)
 
     def test_exhausted_503_falls_back_once_with_same_prompt_and_settings(self):
-        self.generate.side_effect = [self.api_error(503) for _ in range(4)] + [Mock(text="대체 요약")]
+        self.generate.side_effect = [self.api_error(503) for _ in range(2)] + [Mock(text="대체 요약")]
         self.assertEqual(summarize(self.request), {"summary": "대체 요약"})
-        self.assertEqual(self.generate.call_count, 5)
+        self.assertEqual(self.generate.call_count, 3)
         calls = self.generate.call_args_list
         self.assertEqual([c.kwargs["model"] for c in calls],
-                         ["gemini-3.8-flash"] * 4 + ["gemini-3.5-flash-lite"])
+                         ["gemini-3.6-flash"] * 2 + ["gemini-3.5-flash-lite"])
         self.assertEqual({k: v for k, v in calls[0].kwargs.items() if k != "model"},
                          {k: v for k, v in calls[-1].kwargs.items() if k != "model"})
-        self.assertEqual(self.sleep.call_args_list, [call(2), call(4), call(8)])
+        self.assertEqual(self.sleep.call_args_list, [call(2)])
 
     def test_fallback_failure_is_not_retried_and_returns_existing_error(self):
-        self.generate.side_effect = [self.api_error(503) for _ in range(5)]
+        self.generate.side_effect = [self.api_error(503) for _ in range(3)]
         with self.assertRaises(HTTPException) as raised:
             summarize(self.request)
         self.assertEqual(raised.exception.status_code, 503)
         self.assertEqual(raised.exception.code, "AI_UNAVAILABLE")
-        self.assertEqual(self.generate.call_count, 5)
-        self.assertEqual(self.sleep.call_args_list, [call(2), call(4), call(8)])
+        self.assertEqual(self.generate.call_count, 3)
+        self.assertEqual(self.sleep.call_args_list, [call(2)])
 
     def test_non_503_errors_do_not_fallback(self):
         for error, status, code in [(self.api_error(404), 502, "AI_MODEL_NOT_FOUND"),
@@ -75,7 +91,7 @@ class SummaryFallbackTest(unittest.TestCase):
                 self.assertEqual(raised.exception.status_code, status)
                 self.assertEqual(raised.exception.code, code)
                 self.assertEqual(self.generate.call_count, 1)
-                self.assertEqual(self.generate.call_args.kwargs["model"], "gemini-3.8-flash")
+                self.assertEqual(self.generate.call_args.kwargs["model"], "gemini-3.6-flash")
                 self.sleep.assert_not_called()
 
     def test_empty_primary_response_does_not_fallback(self):
@@ -88,12 +104,12 @@ class SummaryFallbackTest(unittest.TestCase):
         self.sleep.assert_not_called()
 
     def test_empty_fallback_response_returns_existing_empty_response_error(self):
-        self.generate.side_effect = [self.api_error(503) for _ in range(4)] + [Mock(text="")]
+        self.generate.side_effect = [self.api_error(503) for _ in range(2)] + [Mock(text="")]
         with self.assertRaises(HTTPException) as raised:
             summarize(self.request)
         self.assertEqual(raised.exception.status_code, 502)
         self.assertEqual(raised.exception.code, "AI_EMPTY_RESPONSE")
-        self.assertEqual(self.generate.call_count, 5)
+        self.assertEqual(self.generate.call_count, 3)
 
     def test_quiz_keeps_existing_retry_policy_and_model(self):
         self.generate.side_effect = [self.api_error(503), Mock(text=json.dumps({"questions": []}))]

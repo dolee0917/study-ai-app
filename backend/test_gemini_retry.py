@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 from google.genai import errors
+import httpx
 
 from backend.main import call_gemini_with_retry
 
@@ -28,15 +29,33 @@ class GeminiRetryTest(unittest.TestCase):
         sleep.assert_called_once_with(2)
 
     @patch("backend.main.time.sleep")
-    def test_repeated_503_raises_after_three_retries(self, sleep):
+    def test_repeated_503_raises_after_one_retry(self, sleep):
         error = self.api_error(503)
         request = Mock(side_effect=error)
 
         with self.assertRaises(errors.APIError) as raised:
             call_gemini_with_retry(request)
         self.assertIs(raised.exception, error)
-        self.assertEqual(request.call_count, 4)
-        self.assertEqual(sleep.call_args_list, [call(2), call(4), call(8)])
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(sleep.call_args_list, [call(2)])
+
+    @patch("backend.main.time.sleep")
+    def test_504_and_transport_timeout_retry(self, sleep):
+        for error in (self.api_error(504), httpx.ReadTimeout("secret")):
+            with self.subTest(error=type(error).__name__):
+                request = Mock(side_effect=[error, "response"])
+                self.assertEqual(call_gemini_with_retry(request), "response")
+                self.assertEqual(request.call_count, 2)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch("backend.main.time.sleep")
+    def test_insufficient_budget_stops_retry(self, sleep):
+        request = Mock(side_effect=self.api_error(503))
+        with patch("backend.main.time", Mock(monotonic=Mock(return_value=100), sleep=sleep)):
+            with self.assertRaises(errors.APIError):
+                call_gemini_with_retry(request, _deadline=131)
+        self.assertEqual(request.call_count, 1)
+        sleep.assert_not_called()
 
     @patch("backend.main.time.sleep")
     def test_404_raises_without_retry(self, sleep):

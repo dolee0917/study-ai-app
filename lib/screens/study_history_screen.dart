@@ -1,3 +1,4 @@
+import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../services/study_storage.dart';
 import 'study_note_screen.dart';
@@ -16,7 +17,7 @@ class StudyHistoryScreen extends StatefulWidget {
 
 
 class _StudyHistoryScreenState
-    extends State<StudyHistoryScreen> {
+    extends State<StudyHistoryScreen> with StudySession<StudyHistoryScreen> {
   late Future<List<Map<String, dynamic>>> _notesFuture;
   late Future<List<Map<String, dynamic>>> _quizResultsFuture;
 
@@ -68,6 +69,7 @@ void initState() {
   }
 
   Future<void> _refreshAllRecords() async {
+    if (!sessionValid) return;
     setState(() {
       _refreshNotes();
       _refreshQuizResults();
@@ -80,6 +82,7 @@ void initState() {
   }
 
   Future<void> _openNote(Map<String, dynamic> note) async {
+    if (!sessionValid || note['userId'] != sessionUid) return;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -96,13 +99,14 @@ void initState() {
       ),
     );
 
-    if (!mounted) return;
+    if (!sessionValid) return;
 
     await _refreshAllRecords();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid) return sessionExpired();
     return Scaffold(
       appBar: AppBar(
       title: const Text('학습 기록'),
@@ -238,6 +242,7 @@ void initState() {
                 onPressed: selectedSubjectId == null
                     ? null
                     : () {
+                        if (!sessionValid) return;
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -308,6 +313,7 @@ void initState() {
                     return Card(
                       child: ListTile(
                         onTap: () {
+                          if (!sessionValid) return;
                           Navigator.push(
                             context,
                             MaterialPageRoute(

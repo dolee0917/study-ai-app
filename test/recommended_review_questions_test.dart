@@ -1,3 +1,4 @@
+import 'study_test_support.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +12,7 @@ void main() {
   };
   Map<String, dynamic> note(String id, List<dynamic> questions,
       {String file = 'book.pdf', String semester = '2026-1', String subject = 'math'}) => {
-    'id': id, 'fileName': file, 'semesterCode': semester,
+    'id': id, 'userId': 'test-user', 'fileName': file, 'semesterCode': semester,
     'subjectId': subject, 'questions': questions,
   };
   Future<void> seed(List<Map<String, dynamic>> notes) async {
@@ -33,6 +34,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     StudyStorage.currentUserId = () => 'test-user';
+    installStudyTestAuth();
   });
   tearDown(() => StudyStorage.currentUserId = originalUser);
 
@@ -199,7 +201,9 @@ void main() {
       ..['userId'] = 'test-user';
     final other = note('other', [{...question('foreign'), 'questionId': 'foreign-id',
       'concept': '다른 사용자 개념', 'difficulty': 'easy'}])..['userId'] = 'other-user';
-    await seed([owned, other, note('legacy', [question('legacy')], file: 'old.pdf')]);
+    final legacy = note('legacy', [question('legacy')], file: 'old.pdf')
+      ..remove('userId');
+    await seed([owned, other, legacy]);
     final items = await recommend(difficulty: 'easy');
     expect(items.length, 1);
     expect(items.single['questionId'], 'q1');
@@ -208,8 +212,8 @@ void main() {
     expect(items.single.containsKey('subConcept'), isTrue);
     expect(items.single['subConcept'], isNull);
     expect((await recommend(limit: 1)).length, 1);
-    final legacy = (await recommend()).firstWhere((q) => q['question'] == 'legacy');
-    expect(legacy.containsKey('questionId'), isFalse);
-    expect(legacy.containsKey('concept'), isFalse);
+    expect((await recommend()).map((q) => q['question']), ['mine']);
+    final prefs = await SharedPreferences.getInstance();
+    expect((jsonDecode(prefs.getString('study_notes')!) as List).last, legacy);
   });
 }
