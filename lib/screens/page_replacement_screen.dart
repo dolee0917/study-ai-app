@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/page_replacement.dart';
+import '../models/algorithm_overview.dart';
 import '../services/page_replacement_engine.dart';
+import '../widgets/algorithm_illustration.dart';
 
 class PageReplacementScreen extends StatefulWidget {
   const PageReplacementScreen({super.key});
@@ -57,6 +59,8 @@ class _PageReplacementScreenState extends State<PageReplacementScreen> {
     backgroundColor: const Color(0xFFF9FAFB),
     appBar: AppBar(title: const Text('페이지 교체 알고리즘'), backgroundColor: const Color(0xFF0B1F3B), foregroundColor: Colors.white),
     body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+      Column(children: [AlgorithmOverviewSection(overview: pageAlgorithmOverviews[_algorithm]!),
+      const SizedBox(height: 12),
       _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('시뮬레이션 설정', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
@@ -79,7 +83,7 @@ class _PageReplacementScreenState extends State<PageReplacementScreen> {
           OutlinedButton(onPressed: () { _input.clear(); _frameCount = 3; _algorithm = PageAlgorithm.fifo; _invalidate(); }, child: const Text('초기화')),
           FilledButton(onPressed: _run, child: const Text('시뮬레이션 실행')),
         ]),
-      ])),
+      ]))]),
       if (_results != null) ...[_visualization(), _comparison()],
     ])),
   );

@@ -12,7 +12,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(home: EngineeringSubjectScreen(subject: engineeringSubjects.first)));
-    await tester.tap(find.text('실습 시작'));
+    await tester.tap(find.text('실습 시작').first);
     await tester.pumpAndSettle();
     expect(find.byType(PageReplacementScreen), findsOneWidget);
     Future<void> tap(String label) async {

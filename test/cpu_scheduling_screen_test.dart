@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_ai_app/models/engineering_practice.dart';
+import 'package:study_ai_app/models/cpu_scheduling.dart';
+import 'package:study_ai_app/screens/engineering_practice_screen.dart';
+import 'package:study_ai_app/screens/cpu_scheduling_screen.dart';
+import 'package:study_ai_app/widgets/process_timeline.dart';
+import 'package:study_ai_app/widgets/rr_quantum_comparison.dart';
+
+void main() {
+  testWidgets('운영체제 메뉴에서 입력, 비교, 재생 및 뒤로가기를 수행한다', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: EngineeringSubjectScreen(subject: engineeringSubjects.first)));
+    await tester.ensureVisible(find.text('CPU 스케줄링'));
+    await tester.tap(find.widgetWithText(TextButton, '실습 시작').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(CpuSchedulingScreen), findsOneWidget);
+    await tester.ensureVisible(find.text('프로세스 추가'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('프로세스 추가'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('프로세스 삭제'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('프로세스 삭제').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('예제 입력'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('시뮬레이션 실행'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시뮬레이션 실행'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('간트 차트'), 300,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.pumpAndSettle();
+    expect(find.text('간트 차트'), findsOneWidget);
+    expect(tester.widget<ProcessTimeline>(find.byType(ProcessTimeline)).currentTime, 1);
+    await tester.ensureVisible(find.byTooltip('다음'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('다음'));
+    await tester.pump();
+    expect(find.textContaining('현재 시간: 2'), findsOneWidget);
+    expect(tester.widget<ProcessTimeline>(find.byType(ProcessTimeline)).currentTime, 2);
+    await tester.tap(find.byTooltip('자동 재생'));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.byTooltip('일시 정지'), findsOneWidget);
+    await tester.tap(find.byTooltip('일시 정지'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('알고리즘 비교'));
+    await tester.pumpAndSettle();
+    expect(find.text('동일 입력 · RR 타임 퀀텀: 2'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(EngineeringSubjectScreen), findsOneWidget);
+  });
+  testWidgets('RR 입력 검증과 재생 중 화면 이탈을 처리한다', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
+      body: TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CpuSchedulingScreen())), child: const Text('열기'))))));
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
+    final algorithm = find.byType(DropdownButtonFormField<CpuAlgorithm>);
+    await tester.ensureVisible(algorithm);
+    await tester.pumpAndSettle();
+    await tester.tap(algorithm);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RR').last);
+    await tester.pumpAndSettle();
+    expect(find.text('타임 퀀텀 (1~100)'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, '타임 퀀텀 (1~100)'), '0');
+    await tester.ensureVisible(find.text('시뮬레이션 실행'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시뮬레이션 실행'));
+    await tester.pump();
+    expect(find.textContaining('타임 퀀텀은 1~100'), findsOneWidget);
+    await tester.tap(find.text('예제 입력'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('시뮬레이션 실행'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('시뮬레이션 실행'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('자동 재생'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('자동 재생'));
+    await tester.pump();
+    await tester.scrollUntilVisible(find.text('RR 타임 퀀텀 비교'), 300,
+      scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await tester.pump();
+    expect(find.descendant(of: find.byType(RrQuantumComparison), matching: find.byType(ProcessTimeline)), findsNWidgets(2));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+    expect(find.text('열기'), findsOneWidget);
+  });
+}

@@ -40,7 +40,7 @@ void main() {
       for (final topic in subject.topics) {
         await tester.ensureVisible(find.text(topic.name));
         expect(find.text(topic.name), findsOneWidget);
-        expect(find.text(topic.priority ? '실습 가능' : '준비 중'), findsWidgets);
+        expect(find.text(topic.priority || (subject.name == '운영체제' && topic.name == 'CPU 스케줄링') ? '실습 가능' : '준비 중'), findsWidgets);
         if (topic.details != null) expect(find.text(topic.details!), findsOneWidget);
       }
       await tester.pageBack();
