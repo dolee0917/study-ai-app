@@ -83,13 +83,13 @@ void main() {
       '해제');
   });
 
-  test('난이도 충돌 중복은 기존 대표 후보 기준으로 필터링한다', () async {
+  test('난이도 필터 후 동일 내용의 대표를 고른다', () async {
     await seed([
       note('a', [{...question('same'), 'difficulty': 'easy'}]),
       note('b', [{...question('same'), 'difficulty': 'hard'}]),
     ]);
     expect((await recommend(difficulty: 'easy')).length, 1);
-    expect(await recommend(difficulty: 'hard'), isEmpty);
+    expect((await recommend(difficulty: 'hard')).length, 1);
     await expectLater(recommend(difficulty: 'unknown'), throwsArgumentError);
   });
 

@@ -26,7 +26,8 @@ void main() {
     subjectId: subject,
     semesterCode: '2026',
     answers: [
-      {'question': 'Q', 'type': type, 'isCorrect': correct},
+      {'question': 'Q', 'type': type, 'isCorrect': correct,
+        'correctAnswer': 'A', 'options': ['A', 'B']},
     ],
     correctCount: correct ? 1 : 0,
   );
@@ -104,12 +105,13 @@ void main() {
     Map<String, dynamic> quizRecord(String id, String date, bool correct) => {
       'id': id, 'userId': 'alice', 'fileName': 'book.pdf',
       'semesterCode': '2026', 'subjectId': 'math', 'createdAt': date,
-      'answers': [{'question': 'Q', 'type': 'multiple_choice', 'isCorrect': correct}],
+      'answers': [{'question': 'Q', 'type': 'multiple_choice', 'isCorrect': correct,
+        'correctAnswer': 'A', 'options': ['A', 'B']}],
     };
     Map<String, dynamic> retryRecord(String id, String date, bool correct) => {
       'id': id, 'userId': 'alice', 'fileName': 'book.pdf',
       'semesterCode': '2026', 'subjectId': 'math', 'createdAt': date,
-      'question': 'Q', 'isCorrect': correct,
+      'question': 'Q', 'isCorrect': correct, 'correctAnswer': 'A', 'options': ['A', 'B'],
     };
     await prefs.setString('quiz_results', jsonEncode([
       quizRecord('q2', '2026-01-03T00:00:00Z', true),
@@ -154,7 +156,8 @@ void main() {
     final quizzes = [{
       'userId': 'alice', 'id': 'q', 'fileName': 'book.pdf',
       'semesterCode': '2026', 'subjectId': 'math', 'createdAt': 'invalid',
-      'answers': [{'question': 'Q', 'type': 'multiple_choice', 'isCorrect': false}],
+      'answers': [{'question': 'Q', 'type': 'multiple_choice', 'isCorrect': false,
+        'correctAnswer': 'A', 'options': ['A', 'B']}],
     }];
     final retries = [
       {'userId': 'alice', 'id': 'r1', 'fileName': 'book.pdf',
@@ -213,6 +216,7 @@ void main() {
           'question': '화면 테스트 문제',
           'type': 'multiple_choice',
           'isCorrect': false,
+          'correctAnswer': 'A', 'options': ['A', 'B'],
         },
       ],
       correctCount: 0,
@@ -274,7 +278,8 @@ void main() {
         'id': '$question-$day', 'userId': 'alice', 'fileName': '자료.pdf',
         'semesterCode': '2026-1', 'subjectId': 'math',
         'createdAt': '2026-01-0${day}T00:00:00Z',
-        'answers': [{'question': question, 'type': 'multiple_choice', 'isCorrect': correct}],
+        'answers': [{'question': question, 'type': 'multiple_choice', 'isCorrect': correct,
+          'correctAnswer': 'A', 'options': ['A', 'B']}],
       });
     }
     add('review', 1, false);
@@ -307,10 +312,12 @@ void main() {
     await prefs.setString('quiz_results', jsonEncode([
       {'userId': 'alice', 'id': 'a', 'fileName': 'a.pdf',
         'semesterCode': '2025-1', 'subjectId': 'math', 'createdAt': '2025-01-01',
-        'answers': [{'question': 'A', 'type': 'multiple_choice', 'isCorrect': false}]},
+        'answers': [{'question': 'A', 'type': 'multiple_choice', 'isCorrect': false,
+          'correctAnswer': 'A', 'options': ['A', 'B']}]},
       {'userId': 'alice', 'id': 'b', 'fileName': 'b.pdf',
         'semesterCode': '2026-2', 'subjectId': 'math', 'createdAt': '2026-01-01',
-        'answers': [{'question': 'B', 'type': 'multiple_choice', 'isCorrect': true}]},
+        'answers': [{'question': 'B', 'type': 'multiple_choice', 'isCorrect': true,
+          'correctAnswer': 'A', 'options': ['A', 'B']}]},
       {'userId': 'bob', 'id': 'c', 'fileName': 'c.pdf',
         'semesterCode': '2024-1', 'subjectId': 'other', 'createdAt': '2024-01-01',
         'answers': [{'question': 'C', 'type': 'multiple_choice', 'isCorrect': false}]},

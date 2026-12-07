@@ -1,8 +1,9 @@
 import 'study_session.dart';
 import 'package:flutter/material.dart';
+import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
 import 'wrong_answer_retry_screen.dart';
-import 'dart:convert';
+import '../services/question_identity.dart';
 
 
 class WrongAnswerScreen extends StatefulWidget {
@@ -56,86 +57,37 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
   // 저장된 복습 결과에서 오답만 추출
   Future<List<Map<String, dynamic>>> loadWrongAnswers() async {
     requireSession();
-    final results = await StudyStorage.loadQuizResults();
+    final snapshot = await StudyStorage.questionIdentitySnapshot();
     requireSession();
-
-    final List<Map<String, dynamic>> wrongAnswers = [];
-
-    for (final result in results) {
-      // 과목과 학기가 전달된 경우 해당 기록만 조회
-      if (widget.subjectId != null &&
-          result['subjectId'] != widget.subjectId) {
+    final analysis = await StudyStorage.getQuestionAnalysis();
+    requireSession();
+    final streaks = {for (final entry in analysis) entry['identityKey']: entry['consecutiveCorrect'] as int};
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final answer in snapshot.attempts) {
+      if ((widget.subjectId != null && answer['subjectId'] != widget.subjectId) ||
+          (widget.semesterCode != null && answer['semesterCode'] != widget.semesterCode)) {
         continue;
       }
-
-      if (widget.semesterCode != null &&
-          result['semesterCode'] != widget.semesterCode) {
-        continue;
-      }
-
-      final answers = result['answers'] as List<dynamic>? ?? [];
-
-
-      for (final item in answers) {
-        final answer = Map<String, dynamic>.from(item as Map);
-
-        // 객관식 오답만 추가
-        if (answer['isCorrect'] == false) {
-          wrongAnswers.add({
-            ...answer,
-            'fileName': result['fileName'] ?? '복습문제',
-            'createdAt': result['createdAt'] ?? '',
-            'subjectId': result['subjectId'],
-            'semesterCode': result['semesterCode'],
-          });
-        }
-      }
+      final identity = snapshot.index.resolve(answer);
+      if (identity.status != IdentityStatus.resolved) continue;
+      final isWrong = answer['type'] == 'short_answer'
+          ? (SelfAssessment.parse(answer['selfAssessment'])?.isWeakAssessment ?? false)
+          : answer['type'] == 'multiple_choice' && answer['isCorrect'] == false;
+      if (isWrong) groups.putIfAbsent(identity.key!, () => []).add(answer);
     }
-
-    
-    // 연속 2회 정답한 문제는 오답노트에서 제외
-    final List<Map<String, dynamic>> activeWrongAnswers = [];
-
-    for (final answer in wrongAnswers) {
-      final consecutiveCorrect =
-          await StudyStorage.getConsecutiveCorrectCount(
-        question: answer['question']?.toString() ?? '',
-        subjectId: answer['subjectId']?.toString(),
-        semesterCode: answer['semesterCode']?.toString(),
-        fileName: answer['fileName']?.toString(),
-      );
-
-      requireSession();
-      if (consecutiveCorrect < 2) {
-        activeWrongAnswers.add({
-          ...answer,
-          'consecutiveCorrect': consecutiveCorrect,
-        });
-      }
+    final wrongAnswers = <Map<String, dynamic>>[];
+    for (final group in groups.entries) {
+      final answers = group.value;
+      answers.sort((a, b) => (b['createdAt']?.toString() ?? '').compareTo(a['createdAt']?.toString() ?? ''));
+      final latest = answers.first;
+      if (latest['type'] == 'multiple_choice' && (streaks[group.key] ?? 0) >= 2) continue;
+      final matching = snapshot.candidates.where((candidate) => snapshot.index.resolve(candidate).key == group.key).toList();
+      wrongAnswers.add({...?matching.firstOrNull, ...latest});
     }
-
-    
-    // 동일한 문제의 중복 표시 방지
-    final Map<String, Map<String, dynamic>> uniqueWrongAnswers = {};
-
-    for (final answer in activeWrongAnswers) {
-      final questionKey = jsonEncode([
-        answer['semesterCode'],
-        answer['subjectId'],
-        answer['fileName'],
-        answer['question'],
-      ]);
-
-      // 동일 문제는 가장 최근 기록만 유지
-      uniqueWrongAnswers.putIfAbsent(
-        questionKey,
-        () => answer,
-      );
-    }
-
-    return uniqueWrongAnswers.values.toList();
-
+    return wrongAnswers;
   }
+
+
 
 
   @override
@@ -179,6 +131,9 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
               itemCount: wrongAnswers.length,
               itemBuilder: (context, index) {
                 final answer = wrongAnswers[index];
+                final isShortAnswer = answer['type'] == 'short_answer';
+                final assessment = SelfAssessment.parse(answer['selfAssessment']);
+                final keyPoints = StudyStorage.normalizeKeyPoints(answer['keyPoints'], type: answer['type']);
 
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
@@ -196,6 +151,12 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                           ),
                         ),
                         const SizedBox(height: 8),
+                        Text(isShortAnswer
+                            ? '주관식 자기평가: ${assessment?.displayName ?? '평가 기록 없음'}'
+                            : '객관식 자동 채점: 오답',
+                          style: TextStyle(color: isShortAnswer && assessment == SelfAssessment.partial
+                              ? Colors.orange : Colors.red)),
+                        const SizedBox(height: 8),
                         Text(
                           answer['question']?.toString() ?? '',
                           style: const TextStyle(
@@ -212,11 +173,17 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                         ),
                         const SizedBox(height: 6),                       
                         Text(
-                        '정답: ${answer['correctAnswer'] ?? ''}',
+                        '${isShortAnswer ? '모범 답안' : '정답'}: ${answer['correctAnswer'] ?? ''}',
                         style: const TextStyle(
                             color: Colors.green,
                         ),
                         ),
+
+                        if (keyPoints.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          const Text('핵심 정답 요소', style: TextStyle(fontWeight: FontWeight.bold)),
+                          for (final point in keyPoints) Text('• $point'),
+                        ],
 
                         // AI가 생성한 문제 해설
                         if ((answer['explanation']?.toString() ?? '').isNotEmpty) ...[
@@ -272,21 +239,21 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                               color: Colors.grey,
                             ),
                             const SizedBox(width: 6),
-                            Text(
+                            Flexible(child: Text(
                               '풀이 일시: ${formatStudyDateTime(answer['createdAt'])}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey,
                               ),
-                            ),
+                            )),
                           ],
                         ),
                                                 
                         const SizedBox(height: 16),
 
-                        // 객관식 보기가 저장된 문제만 다시 풀기 가능
-                        if (answer['options'] is List &&
-                            (answer['options'] as List).isNotEmpty)
+                        // 주관식과 보기가 저장된 객관식을 다시 풀 수 있다.
+                        if (isShortAnswer || (answer['options'] is List &&
+                            (answer['options'] as List).isNotEmpty))
                         SizedBox(
                             width: double.infinity,
                             child: OutlinedButton.icon(                            

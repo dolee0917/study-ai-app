@@ -134,6 +134,7 @@ void main() {
     await tapText(tester, '정답 확인');
     expect(find.text('핵심 정답 요소'), findsOneWidget);
     expect(find.text('• 핵심 요소'), findsOneWidget);
+    await tapText(tester, '정답 · 1점');
     await tapText(tester, '학습 결과 확인');
     final result = (await StudyStorage.loadQuizResults()).single;
     final answer = (result['answers'] as List).single;
@@ -168,6 +169,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '내 답안');
     await tapText(tester, '정답 확인');
     expect(find.text('모범답안 확인'), findsOneWidget);
+    await tapText(tester, '정답 · 1점');
     final completeButton = find.widgetWithText(ElevatedButton, '학습 결과 확인');
     await tester.ensureVisible(completeButton);
     await tester.pump();

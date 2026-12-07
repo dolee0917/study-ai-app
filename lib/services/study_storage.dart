@@ -5,6 +5,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'study_auth_session.dart';
+import 'question_identity.dart';
+import '../models/self_assessment.dart';
+
+class QuestionIdentitySnapshot {
+  QuestionIdentitySnapshot(this.index, this.attempts, this.candidates);
+  final QuestionIdentityIndex index;
+  final List<Map<String, dynamic>> attempts;
+  final List<Map<String, dynamic>> candidates;
+}
 
 abstract class StudyPreferences {
   Future<String?> getString(String key);
@@ -344,11 +353,16 @@ class StudyStorage {
     }).toList();
   }
 
+  /// Returns only the current user's retry records without changing them.
+  static Future<List<Map<String, dynamic>>> loadQuizRetryResults() =>
+      _owned('quiz_retry_results');
+
   static Future<void> saveRetryResult({
     required String question,
     required String userAnswer,
     required String correctAnswer,
-    required bool isCorrect,
+    required bool? isCorrect,
+    SelfAssessment? selfAssessment,
     String? subjectId,
     String? semesterCode,
     String? fileName,
@@ -357,6 +371,11 @@ class StudyStorage {
     String? expectedUserId,
     StudyAuthSnapshot? expectedSession,
   }) async {
+    final isShortAnswer = questionMetadata?['type'] == 'short_answer';
+    if (isShortAnswer ? (isCorrect != null || selfAssessment == null)
+        : (isCorrect == null || selfAssessment != null)) {
+      throw ArgumentError('문제 유형과 평가 결과가 일치하지 않습니다.');
+    }
     final session = expectedSession ?? authSession.capture();
     authSession.check(session);
     final uid = session.uid;
@@ -382,6 +401,7 @@ class StudyStorage {
       'userAnswer': userAnswer,
       'correctAnswer': correctAnswer,
       'isCorrect': isCorrect,
+      if (selfAssessment != null) 'selfAssessment': selfAssessment.storageValue,
       'reviewType': reviewType,
       'subjectId': subjectId,
       'semesterCode': semesterCode,
@@ -430,38 +450,6 @@ class StudyStorage {
     a['question'],
   ]);
 
-  // 이력에는 노트 ID가 없으므로 같은 이력 키의 보기·정답이 다르면 구분할 수 없다.
-  static Future<Map<String, Set<String>>> _candidateVariants() async {
-    final variants = <String, Set<String>>{};
-    for (final note in await loadOwnedNotes()) {
-      final questions = note['questions'];
-      if (questions is! List || note['fileName'] is! String ||
-          (note['fileName'] as String).trim().isEmpty) {
-        continue;
-      }
-      for (final item in questions) {
-        if (item is! Map || item['type'] != 'multiple_choice') continue;
-        final question = item['question'];
-        final options = item['options'];
-        final answer = item['answer'];
-        final correct = answer is String && answer.trim().isNotEmpty
-            ? answer : item['correctAnswer'];
-        if (question is! String || question.trim().isEmpty ||
-            options is! List || options.isEmpty ||
-            options.any((option) => option is! String || option.trim().isEmpty) ||
-            correct is! String || correct.trim().isEmpty ||
-            !options.any((option) => (option as String).trim() == correct.trim())) {
-          continue;
-        }
-        final key = _key({'semesterCode': note['semesterCode'],
-          'subjectId': note['subjectId'], 'fileName': note['fileName'],
-          'question': question});
-        variants.putIfAbsent(key, () => <String>{}).add(jsonEncode([options, correct]));
-      }
-    }
-    return variants;
-  }
-
   static Future<List<Map<String, dynamic>>> _attempts() async {
     final uid = currentUserId();
     if (uid == null) return [];
@@ -487,6 +475,36 @@ class StudyStorage {
           semesterCode != null &&
           semesterCode.isNotEmpty;
     }).toList();
+  }
+
+  static Future<QuestionIdentitySnapshot> questionIdentitySnapshot() async {
+    final uid = currentUserId();
+    if (uid == null) return QuestionIdentitySnapshot(QuestionIdentityIndex([]), [], []);
+    final notes = await loadOwnedNotes();
+    _checkUser(uid);
+    final quizzes = await loadQuizResults();
+    _checkUser(uid);
+    final retries = await loadQuizRetryResults();
+    _checkUser(uid);
+    final attempts = <Map<String, dynamic>>[
+      for (final result in quizzes)
+        for (final answer in (result['answers'] as List<dynamic>? ?? []))
+          {...result, ...Map<String, dynamic>.from(answer as Map), 'isRetry': false},
+      for (final retry in retries)
+        {...retry, 'type': retry['type'] ?? 'multiple_choice',
+          'reviewType': retry['reviewType'] ?? 'wrong_answer_retry', 'isRetry': true},
+    ];
+    final candidates = <Map<String, dynamic>>[
+      for (final note in notes)
+        for (final item in (note['questions'] is List ? note['questions'] as List : []))
+          if (item is Map)
+            {...Map<String, dynamic>.from(item), 'userId': uid,
+              'semesterCode': note['semesterCode'], 'subjectId': note['subjectId'],
+              'fileName': note['fileName'], 'noteId': item['noteId'] ?? note['id'],
+              'correctAnswer': item['answer'] ?? item['correctAnswer']},
+    ];
+    _checkUser(uid);
+    return QuestionIdentitySnapshot(QuestionIdentityIndex([...candidates, ...attempts]), attempts, candidates);
   }
 
   static Map<String, dynamic> _stats(List<Map<String, dynamic>> data) {
@@ -557,36 +575,26 @@ class StudyStorage {
   static Future<List<Map<String, dynamic>>> getQuestionAnalysis() async {
     final uid = currentUserId();
     final groups = <String, List<Map<String, dynamic>>>{};
-    final variants = await _candidateVariants();
+    final snapshot = await questionIdentitySnapshot();
     _checkUser(uid);
-    final attempts = await _attempts();
-    _checkUser(uid);
-    for (final a in attempts) {
+    for (final a in snapshot.attempts) {
+      if (a['type'] != 'multiple_choice' || a['subjectId'] is! String ||
+          (a['subjectId'] as String).trim().isEmpty || a['semesterCode'] is! String ||
+          (a['semesterCode'] as String).trim().isEmpty) {
+        continue;
+      }
       final file = a['fileName'];
       final question = a['question'];
       if (file is! String || file.trim().isEmpty ||
           question is! String || question.trim().isEmpty) {
         continue;
       }
-      final key = _key(a);
-      if ((variants[key]?.length ?? 0) > 1) continue;
-      groups.putIfAbsent(key, () => []).add(a);
+      final result = snapshot.index.resolve(a);
+      if (result.status != IdentityStatus.resolved) continue;
+      groups.putIfAbsent(result.key!, () => []).add(a);
     }
     if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
-    return groups.entries.where((entry) {
-      final g = entry.value;
-      final answers = g.map((a) => a['correctAnswer'])
-          .whereType<String>().where((s) => s.trim().isNotEmpty).toSet();
-      final options = g.map((a) => a['options']).whereType<List>()
-          .map(jsonEncode).toSet();
-      final candidateVariants = variants[entry.key];
-      if (candidateVariants != null && candidateVariants.length == 1) {
-        final candidate = jsonDecode(candidateVariants.single) as List;
-        answers.add(candidate[1] as String);
-        options.add(jsonEncode(candidate[0]));
-      }
-      return answers.length <= 1 && options.length <= 1;
-    }).map((entry) {
+    return groups.entries.map((entry) {
       final g = entry.value;
       final wrong = g.where((a) => a['isCorrect'] == false).length;
       final sorted = g.asMap().entries.toList()
@@ -625,6 +633,7 @@ class StudyStorage {
           : '정상';
       return <String, dynamic>{
         ...g.first,
+        'identityKey': entry.key,
         'wrongCount': wrong,
         'consecutiveCorrect': streak,
         'status': status,
@@ -729,9 +738,9 @@ class StudyStorage {
     if (uid == null) return [];
     final notes = await loadOwnedNotes();
     _checkUser(uid);
-    final candidates = <String, Map<String, dynamic>>{};
-    final historyOwners = <String, Set<String>>{};
-    final origins = <String, String>{};
+    final candidates = <String, List<Map<String, dynamic>>>{};
+    final snapshot = await questionIdentitySnapshot();
+    _checkUser(uid);
     for (var index = 0; index < notes.length; index++) {
       final note = notes[index];
       final fileName = note['fileName'];
@@ -758,17 +767,17 @@ class StudyStorage {
           continue;
         }
         final noteKey = jsonEncode([historyKey, options, correct]);
-        historyOwners.putIfAbsent(historyKey, () => <String>{}).add(noteKey);
         final origin = jsonEncode([note['id']?.toString() ?? '', index]);
-        if (!origins.containsKey(noteKey) || origin.compareTo(origins[noteKey]!) < 0) {
-          origins[noteKey] = origin;
-          candidates[noteKey] = {
+        final normalizedDifficulty = normalizeDifficulty(item['difficulty']);
+        if (difficulty != null && difficulty != 'all' && normalizedDifficulty != difficulty) continue;
+        candidates.putIfAbsent(noteKey, () => []).add({
           'question': question,
           'options': List<dynamic>.from(options),
           'correctAnswer': correct,
           'explanation': item['explanation'] is String ? item['explanation'] : '',
           'keyPoints': normalizeKeyPoints(item['keyPoints'], type: item['type']),
-          'difficulty': normalizeDifficulty(item['difficulty']),
+          'difficulty': normalizedDifficulty,
+          'type': 'multiple_choice', 'userId': uid, '_origin': origin,
           'fileName': fileName,
           'semesterCode': semesterCode,
           'subjectId': subjectId,
@@ -777,22 +786,17 @@ class StudyStorage {
           else if (note['id'] is String) 'noteId': note['id'],
           if (item.containsKey('concept')) 'concept': item['concept'],
           if (item.containsKey('subConcept')) 'subConcept': item['subConcept'],
-          };
-        }
+          });
       }
     }
 
     final histories = <String, Map<String, dynamic>>{
-      for (final item in await getQuestionAnalysis()) _key(item): item,
+      for (final item in await getQuestionAnalysis()) item['identityKey'] as String: item,
     };
     if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
-    final ranked = candidates.entries.where((entry) =>
-        difficulty == null || difficulty == 'all' ||
-        entry.value['difficulty'] == difficulty).toList();
     Map<String, dynamic>? history(Map<String, dynamic> candidate) {
-      final key = _key(candidate);
-      // 같은 이력 키에 서로 다른 후보가 있으면 이력을 임의 연결하지 않는다.
-      return historyOwners[key]?.length == 1 ? histories[key] : null;
+      final result = snapshot.index.resolve(candidate);
+      return result.status == IdentityStatus.resolved ? histories[result.key] : null;
     }
     int priority(Map<String, dynamic>? item) {
       if (item == null) return 0;
@@ -800,6 +804,20 @@ class StudyStorage {
       if ((item['wrongCount'] as int) > 0) return 1;
       return 2;
     }
+    int compareCandidates(Map<String, dynamic> a, Map<String, dynamic> b) {
+      final ah = history(a);
+      final bh = history(b);
+      final order = priority(ah).compareTo(priority(bh));
+      if (order != 0) return order;
+      final wrong = ((bh?['wrongCount'] as int?) ?? 0).compareTo((ah?['wrongCount'] as int?) ?? 0);
+      if (wrong != 0) return wrong;
+      final streak = ((ah?['consecutiveCorrect'] as int?) ?? 0).compareTo((bh?['consecutiveCorrect'] as int?) ?? 0);
+      return streak != 0 ? streak : (a['_origin'] as String).compareTo(b['_origin'] as String);
+    }
+    final ranked = candidates.entries.map((entry) {
+      entry.value.sort(compareCandidates);
+      return MapEntry(entry.key, entry.value.first);
+    }).toList();
     ranked.sort((a, b) {
       final ah = history(a.value);
       final bh = history(b.value);
@@ -813,7 +831,7 @@ class StudyStorage {
       return streak != 0 ? streak : a.key.compareTo(b.key);
     });
     final selected = limit == null ? ranked : ranked.take(limit);
-    return selected.map((entry) => entry.value).toList();
+    return selected.map((entry) => {...entry.value}..remove('_origin')).toList();
   }
 
   static int calculateTodayReviewCount({
@@ -842,6 +860,10 @@ class StudyStorage {
     String? subjectId,
     String? semesterCode,
     String? fileName,
+    String? questionId,
+    String? noteId,
+    String? correctAnswer,
+    List<dynamic>? options,
   }) async {
     final uid = currentUserId();
     final key = _key({
@@ -850,13 +872,22 @@ class StudyStorage {
       'semesterCode': semesterCode,
       'fileName': fileName,
     });
-    final matches = (await getQuestionAnalysis()).where((a) => _key(a) == key);
+    final snapshot = await questionIdentitySnapshot();
+    _checkUser(uid);
+    final identity = snapshot.index.resolve({'userId': uid, 'question': question,
+      'subjectId': subjectId, 'semesterCode': semesterCode, 'fileName': fileName,
+      'type': 'multiple_choice', 'questionId': questionId, 'noteId': noteId,
+      'correctAnswer': correctAnswer, 'options': options});
+    if (identity.status != IdentityStatus.resolved) {
+      final exists = [...snapshot.attempts, ...snapshot.candidates]
+          .any((a) => a['type'] == 'multiple_choice' && _key(a) == key);
+      return {'wrongCount': 0, 'consecutiveCorrect': 0,
+        'status': exists ? '판정 보류' : '정상'};
+    }
+    final matches = (await getQuestionAnalysis()).where((a) => a['identityKey'] == identity.key);
     _checkUser(uid);
     if (matches.isNotEmpty) return matches.first;
-    final hasUnclassified = (await _attempts()).any((a) => _key(a) == key);
-    _checkUser(uid);
-    return {'wrongCount': 0, 'consecutiveCorrect': 0,
-      'status': hasUnclassified ? '판정 보류' : '정상'};
+    return {'wrongCount': 0, 'consecutiveCorrect': 0, 'status': '정상'};
   }
 
   static Future<int> getQuestionWrongCount({
@@ -881,6 +912,10 @@ class StudyStorage {
     String? subjectId,
     String? semesterCode,
     String? fileName,
+    String? questionId,
+    String? noteId,
+    String? correctAnswer,
+    List<dynamic>? options,
   }) async {
     final uid = currentUserId();
     final result = await _find(
@@ -888,6 +923,7 @@ class StudyStorage {
             subjectId: subjectId,
             semesterCode: semesterCode,
             fileName: fileName,
+            questionId: questionId, noteId: noteId, correctAnswer: correctAnswer, options: options,
           );
     _checkUser(uid);
     return result['consecutiveCorrect'] as int;

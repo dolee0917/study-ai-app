@@ -55,6 +55,7 @@ void main() {
       'question': 'Q',
       'userAnswer': 'B',
       'correctAnswer': 'A',
+      'options': ['A', 'B'],
       'isCorrect': false,
       'semesterCode': '2026-1',
       'subjectId': 'math',

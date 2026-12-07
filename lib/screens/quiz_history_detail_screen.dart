@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
 import 'quiz_screen.dart';
 import 'study_session.dart';
@@ -138,6 +139,15 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                 (answer['options'] as List).isNotEmpty);
                         final keyPoints = StudyStorage.normalizeKeyPoints(
                           answer['keyPoints'], type: isMultipleChoice ? 'multiple_choice' : 'short_answer');
+                        final assessment = isMultipleChoice
+                            ? null
+                            : SelfAssessment.parse(answer['selfAssessment']);
+                        final assessmentColor = switch (assessment) {
+                          SelfAssessment.correct => Colors.green,
+                          SelfAssessment.partial => Colors.orange,
+                          SelfAssessment.incorrect => Colors.red,
+                          null => Colors.grey,
+                        };
 
                         return Card(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -183,7 +193,7 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                 ],
                                 const SizedBox(height: 8),
 
-                                if (isCorrect != null)
+                                if (isMultipleChoice && isCorrect != null)
                                 Row(
                                     children: [
                                     Icon(
@@ -192,17 +202,20 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                         size: 20,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                        isCorrect ? '정답입니다.' : '오답입니다.',
-                                    ),
+                                    Flexible(child: Text(
+                                        isCorrect ? '객관식 자동 채점: 정답입니다.' : '객관식 자동 채점: 오답입니다.',
+                                    )),
                                     ],
                                 ),
 
-                                if (isCorrect == null)
-                                const Text(
-                                    '주관식 문제: 모범답안과 비교해 주세요.',
-                                    style: TextStyle(color: Colors.grey),
-                                ),
+                                if (!isMultipleChoice)
+                                  Text(
+                                    '주관식 자기평가: ${assessment?.displayName ?? '평가 기록 없음'}',
+                                    style: TextStyle(color: assessmentColor),
+                                  ),
+                                if (isMultipleChoice && isCorrect == null)
+                                  const Text('객관식 자동 채점: 평가 기록 없음',
+                                    style: TextStyle(color: Colors.grey)),
 
                                 if (explanation.isNotEmpty) ...[
                                 const SizedBox(height: 12),

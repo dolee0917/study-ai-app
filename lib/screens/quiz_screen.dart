@@ -1,6 +1,7 @@
 import 'study_session.dart';
 
 import 'package:flutter/material.dart';
+import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
 
 class QuizScreen extends StatefulWidget {
@@ -28,12 +29,21 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   int correctCount = 0;
 
   String? selectedAnswer;
+  SelfAssessment? selectedSelfAssessment;
   final TextEditingController answerController =
       TextEditingController();
   final List<Map<String, dynamic>> answerHistory = [];
+  Map<String, dynamic>? _currentAnswerRecord;
+  bool _savingResult = false;
 
   bool isAnswered = false;
   bool isCorrect = false;
+
+  bool get _currentQuestionComplete {
+    if (!isAnswered || widget.questions.isEmpty) return false;
+    final question = widget.questions[currentIndex] as Map<String, dynamic>;
+    return question['type'] != 'short_answer' || selectedSelfAssessment != null;
+  }
 
   @override
   void initState() {
@@ -57,7 +67,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
     required String type,
     required Map<String, dynamic> source,
   }) {
-    answerHistory.add({
+    final record = <String, dynamic>{
       'question': question,
       'userAnswer': userAnswer,
       'correctAnswer': correctAnswer,
@@ -68,7 +78,29 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
       'keyPoints': StudyStorage.normalizeKeyPoints(source['keyPoints'], type: type),
       for (final key in ['questionId', 'noteId', 'concept', 'subConcept', 'difficulty'])
         if (source.containsKey(key)) key: source[key],
-    });
+    };
+    answerHistory.add(record);
+    _currentAnswerRecord = record;
+  }
+
+  bool _confirmSelfAssessment() {
+    final question = widget.questions[currentIndex] as Map<String, dynamic>;
+    if (question['type'] != 'short_answer') return true;
+    final assessment = selectedSelfAssessment;
+    if (!isAnswered || assessment == null ||
+        answerHistory.length != currentIndex + 1 ||
+        !identical(answerHistory[currentIndex], _currentAnswerRecord) ||
+        _currentAnswerRecord?['type'] != 'short_answer') {
+      return false;
+    }
+    _currentAnswerRecord!['selfAssessment'] = assessment.storageValue;
+    return true;
+  }
+
+  void _showRecordError() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('답안 기록을 확인할 수 없습니다. 다시 시도해 주세요.')),
+    );
   }
   
   void checkAnswer() {
@@ -122,11 +154,17 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
 
 
   void nextQuestion() {
-    if (!sessionValid) return;
+    if (!sessionValid || _savingResult || !_currentQuestionComplete) return;
     if (currentIndex < widget.questions.length - 1) {
+      if (!_confirmSelfAssessment()) {
+        _showRecordError();
+        return;
+      }
       setState(() {
         currentIndex++;
         selectedAnswer = null;
+        selectedSelfAssessment = null;
+        _currentAnswerRecord = null;
         answerController.clear();
         isAnswered = false;
         isCorrect = false;
@@ -137,13 +175,13 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   }
 
   
-  Future<void> saveQuizHistory() async {
+  Future<void> saveQuizHistory(List<Map<String, dynamic>> answers) async {
     if (!sessionValid || _sessionUserId == null || StudyStorage.currentUserId() != _sessionUserId) {
       throw StateError('풀이 중 로그인 사용자가 변경되었습니다.');
     }
     await StudyStorage.saveQuizResult(
       fileName: widget.fileName,
-      answers: answerHistory,
+      answers: answers,
       correctCount: correctCount,
       subjectId: widget.subjectId,
       semesterCode: widget.semesterCode,
@@ -153,11 +191,27 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   }
   
   Future<void> showResult() async {
+    if (!sessionValid || _savingResult || !_currentQuestionComplete ||
+        currentIndex != widget.questions.length - 1) {
+      return;
+    }
+    if (!_confirmSelfAssessment()) {
+      _showRecordError();
+      return;
+    }
+    final answers = answerHistory.map((answer) => <String, dynamic>{
+      ...answer,
+      if (answer['options'] is List) 'options': List<dynamic>.from(answer['options'] as List),
+      if (answer['keyPoints'] is List) 'keyPoints': List<dynamic>.from(answer['keyPoints'] as List),
+    }).toList();
+    setState(() => _savingResult = true);
     // 복습 결과를 휴대폰 내부 저장소에 저장
     try {
-      await saveQuizHistory();
+      await saveQuizHistory(answers);
     } catch (e) {
       if (!mounted || !sessionValid) return;
+
+      setState(() => _savingResult = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -262,7 +316,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
               const SizedBox(height: 12),
 
               LinearProgressIndicator(
-                value: (currentIndex + (isAnswered ? 1 : 0)) /
+                value: (currentIndex + (_currentQuestionComplete ? 1 : 0)) /
                     widget.questions.length,
                 color: const Color(0xFF9185E8),
                 backgroundColor: const Color(0xFFEAE6FA),
@@ -389,10 +443,62 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                   ),
                 ),
 
+                if (question['type'] == 'short_answer') ...[
+                  const SizedBox(height: 24),
+                  const Text(
+                    '나의 답안을 평가해 주세요.',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(keyPoints.isEmpty
+                      ? '모범 답안과 해설을 비교하여 선택하세요.'
+                      : '모범 답안과 핵심 답안 요소를 비교하여 선택하세요.'),
+                  const SizedBox(height: 12),
+                  RadioGroup<SelfAssessment>(
+                    groupValue: selectedSelfAssessment,
+                    onChanged: (value) {
+                      if (!sessionValid || _savingResult) return;
+                      setState(() => selectedSelfAssessment = value);
+                    },
+                    child: Column(
+                      children: SelfAssessment.values.map((assessment) {
+                        final selected = selectedSelfAssessment == assessment;
+                        final description = switch (assessment) {
+                          SelfAssessment.correct => '핵심 내용을 정확하게 설명했어요.',
+                          SelfAssessment.partial => '일부 핵심 내용이 부족해요.',
+                          SelfAssessment.incorrect => '핵심 내용을 틀렸거나 설명하지 못했어요.',
+                        };
+                        final score = assessment.score;
+                        return Card(
+                          color: selected ? const Color(0xFFF1EEFF) : null,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: selected ? const Color(0xFF6759BC) : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                          child: RadioListTile<SelfAssessment>(
+                            value: assessment,
+                            enabled: !_savingResult,
+                            activeColor: const Color(0xFF6759BC),
+                            title: Text('${assessment.displayName} · ${score % 1 == 0 ? score.toInt() : score}점'),
+                            subtitle: Text(description),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  if (selectedSelfAssessment == null) ...[
+                    const SizedBox(height: 12),
+                    const Text('자기평가를 선택하면 다음 단계로 이동할 수 있습니다.'),
+                  ],
+                ],
+
                 const SizedBox(height: 24),
 
                 ElevatedButton(
-                  onPressed: nextQuestion,
+                  onPressed: _currentQuestionComplete && !_savingResult ? nextQuestion : null,
                   child: Text(
                     currentIndex ==
                             widget.questions.length - 1
