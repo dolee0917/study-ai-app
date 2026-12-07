@@ -37,8 +37,36 @@ class StudyAiApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF9185E8)),
         useMaterial3: true,
       ),
-      home: StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
+      home: StudyAuthGate(
+        authChanges: FirebaseAuth.instance.authStateChanges(),
+        profileStream: (uid) => FirebaseFirestore.instance
+            .collection('users').doc(uid).snapshots().map((snapshot) => snapshot.data()),
+        homeBuilder: (uid, profile) => StudyHomeScreen(
+          key: ValueKey(uid), userId: uid,
+          profileName: profile['name'] is String ? profile['name'] as String : null,
+          profile: profile,
+          uploadScreenBuilder: (context) => const PdfUploadPage(),
+          subjectUploadBuilder: (year, semester, subjectId) => PdfUploadPage(
+            initialYear: year, initialSemester: semester, initialSubjectId: subjectId),
+        ),
+      ),
+    );
+  }
+}
+
+class StudyAuthGate extends StatelessWidget {
+  const StudyAuthGate({super.key, required this.authChanges, required this.profileStream,
+    required this.homeBuilder, this.loginBuilder, this.profileSetupBuilder});
+
+  final Stream<User?> authChanges;
+  final Stream<Map<String, dynamic>?> Function(String uid) profileStream;
+  final Widget Function(String uid, Map<String, dynamic> profile) homeBuilder;
+  final WidgetBuilder? loginBuilder;
+  final WidgetBuilder? profileSetupBuilder;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+        stream: authChanges,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
@@ -55,12 +83,9 @@ class StudyAiApp extends StatelessWidget {
          if (snapshot.hasData) {
           final user = snapshot.data!;
 
-          return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          return StreamBuilder<Map<String, dynamic>?>(
             key: ValueKey(user.uid),
-            stream: FirebaseFirestore.instance
-                .collection('users')
-                .doc(user.uid)
-                .snapshots(),
+            stream: profileStream(user.uid),
             builder: (context, profileSnapshot) {
               if (profileSnapshot.connectionState ==
                   ConnectionState.waiting) {
@@ -77,29 +102,19 @@ class StudyAiApp extends StatelessWidget {
                 );
               }
 
-              final profile = profileSnapshot.data?.data();
+              final profile = profileSnapshot.data;
 
               if (profile?['profileCompleted'] == true) {
-                return StudyHomeScreen(
-                  key: ValueKey(user.uid),
-                  userId: user.uid,
-                  profileName: profile?['name'] is String ? profile!['name'] as String : null,
-                  profile: profile ?? const {},
-                  uploadScreenBuilder: (context) => const PdfUploadPage(),
-                  subjectUploadBuilder: (year, semester, subjectId) => PdfUploadPage(
-                    initialYear: year, initialSemester: semester, initialSubjectId: subjectId),
-                );
+                return KeyedSubtree(key: ValueKey(user.uid), child: homeBuilder(user.uid, profile!));
               }
-              return const ProfileSetupScreen();
+              return profileSetupBuilder?.call(context) ?? const ProfileSetupScreen();
             },
           );
         }
 
-          return const LoginScreen();
+          return loginBuilder?.call(context) ?? const LoginScreen();
         },
-      ),
-    );
-  }
+      );
 }
 
 class PdfUploadPage extends StatefulWidget {

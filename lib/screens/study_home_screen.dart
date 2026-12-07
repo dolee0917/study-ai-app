@@ -12,6 +12,7 @@ import 'study_session.dart';
 import 'subject_detail_screen.dart';
 import 'wrong_answer_screen.dart';
 import 'studia_tab_shell.dart';
+import 'engineering_practice_screen.dart';
 import '../services/study_storage.dart';
 
 const _lavender = Color(0xFF2563EB);
@@ -324,7 +325,7 @@ class _StudyHomeScreenState extends State<StudyHomeScreen> with StudySession<Stu
       child: StudiaTabShell(pages: [
         (_) => _home(),
         (_) => _studyMenu(),
-        (_) => const SafeArea(child: Center(child: Text('공학 실습 준비 중입니다.'))),
+        (_) => const EngineeringPracticeScreen(),
         (_) => StudyAnalysisScreen(key: ValueKey(_analysisRevision)),
         (_) => SafeArea(child: _myPage()),
       ]),

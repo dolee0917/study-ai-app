@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../services/study_storage.dart';
+import '../models/engineering_practice.dart';
+import 'engineering_practice_screen.dart';
 import 'study_history_screen.dart';
 import 'study_note_screen.dart';
 import 'study_session.dart';
@@ -53,6 +55,7 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> with StudySes
   Widget build(BuildContext context) {
     if (!sessionValid) return sessionExpired();
     const blue = Color(0xFF2563EB);
+    final practice = engineeringSubjects.where((subject) => subject.name == widget.subjectName).firstOrNull;
     return Scaffold(
       backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(title: const Text('과목 상세', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold))),
@@ -66,6 +69,22 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> with StudySes
             Text('${widget.year}학년도 ${widget.semester}', style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
           ])),
         ])),
+        if (practice != null)
+          Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: Material(
+            color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(16),
+            child: InkWell(borderRadius: BorderRadius.circular(16),
+              onTap: () => _open((_) => EngineeringSubjectScreen(subject: practice)),
+              child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+                Icon(practice.icon, color: blue),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${practice.name} 공학 실습', style: const TextStyle(
+                    color: Color(0xFF0B1F3B), fontWeight: FontWeight.w600, fontSize: 16)),
+                  const SizedBox(height: 4),
+                  Text(practice.description, style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                ])),
+                const Icon(Icons.chevron_right, color: blue),
+              ]))))),
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Row(children: [
           for (final (index, label) in ['학습 자료', '오답노트', '학습 기록'].indexed)
             Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: TextButton(

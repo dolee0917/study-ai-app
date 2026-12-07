@@ -1,0 +1,79 @@
+import 'package:flutter/material.dart';
+import '../models/engineering_practice.dart';
+
+const _navy = Color(0xFF0B1F3B);
+const _blue = Color(0xFF2563EB);
+const _border = Color(0xFFE2E8F0);
+const _muted = Color(0xFF64748B);
+
+class EngineeringPracticeScreen extends StatelessWidget {
+  const EngineeringPracticeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => SafeArea(child: LayoutBuilder(
+    builder: (context, constraints) => ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('공학 실습', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: _navy)),
+      const SizedBox(height: 8),
+      const Text('과목을 선택해 실습 주제를 확인하세요.', style: TextStyle(color: _muted, fontSize: 13)),
+      const SizedBox(height: 20),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final subject in engineeringSubjects)
+          SizedBox(width: (constraints.maxWidth - 44) / 2, child: _SubjectCard(subject: subject)),
+      ]),
+    ]),
+  ));
+}
+
+class _SubjectCard extends StatelessWidget {
+  const _SubjectCard({required this.subject});
+  final PracticeSubject subject;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.white,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: _border)),
+    child: InkWell(borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.push(context, MaterialPageRoute<void>(
+        builder: (_) => EngineeringSubjectScreen(subject: subject))),
+      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 150),
+        child: Padding(padding: const EdgeInsets.all(16), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 44, height: 44, decoration: BoxDecoration(
+              color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(12)),
+              child: Icon(subject.icon, color: _blue)),
+            const SizedBox(height: 12),
+            Text(subject.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
+            const SizedBox(height: 4),
+            Text(subject.description, style: const TextStyle(fontSize: 13, color: _muted)),
+          ]))),
+    ),
+  );
+}
+
+class EngineeringSubjectScreen extends StatelessWidget {
+  const EngineeringSubjectScreen({super.key, required this.subject});
+  final PracticeSubject subject;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xFFF9FAFB),
+    appBar: AppBar(title: Text(subject.name), backgroundColor: _navy, foregroundColor: Colors.white),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('실습 메뉴', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
+      const SizedBox(height: 12),
+      for (final topic in subject.topics)
+        Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: _border)),
+          child: Padding(padding: const EdgeInsets.all(16), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(topic.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
+              const SizedBox(height: 6),
+              Text(topic.purpose, style: const TextStyle(fontSize: 13, color: _muted)),
+              if (topic.details != null) ...[const SizedBox(height: 6), Text(topic.details!, style: const TextStyle(fontSize: 13, color: _muted))],
+              const SizedBox(height: 8),
+              Text(topic.priority ? '준비 중 · STEP 42 우선 구현' : '준비 중',
+                style: const TextStyle(fontSize: 13, color: _blue, fontWeight: FontWeight.w600)),
+            ]))),
+    ])),
+  );
+}

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_ai_app/screens/subject_detail_screen.dart';
 import 'package:study_ai_app/screens/study_note_screen.dart';
+import 'package:study_ai_app/screens/engineering_practice_screen.dart';
 import 'package:study_ai_app/services/study_storage.dart';
 import 'study_test_support.dart';
 
@@ -18,6 +19,39 @@ void main() {
   Widget screen() => MaterialApp(home: SubjectDetailScreen(
     year: 2026, semester: '1학기', subjectId: 'os', subjectName: '운영체제',
     uploadBuilder: (_) => Scaffold(appBar: AppBar(), body: const Text('업로드 화면'))));
+
+  for (final name in ['운영체제', '컴퓨터구조', '알고리즘', '네트워크', '자료구조', '시스템프로그래밍']) {
+    testWidgets('기존 등록 $name 과목에서 같은 과목의 실습 화면으로 이동한다', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: SubjectDetailScreen(
+        year: 2026, semester: '1학기', subjectId: 'existing-auto-id', subjectName: name,
+        uploadBuilder: (_) => const SizedBox())));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '기존 검색');
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('$name 공학 실습'));
+      await tester.pumpAndSettle();
+      final screen = tester.widget<EngineeringSubjectScreen>(find.byType(EngineeringSubjectScreen));
+      expect(screen.subject.name, name);
+      expect(find.text('실습 메뉴'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('기존 검색'), findsOneWidget);
+      expect(find.text('$name 공학 실습'), findsOneWidget);
+      expect(find.text('오답노트'), findsOneWidget);
+      expect(find.text('학습 기록'), findsOneWidget);
+    });
+  }
+
+  for (final name in ['교양 수학', '운영체제 실습', ' 운영체제', '운영체제 ']) {
+    testWidgets('정확히 일치하지 않는 $name 과목에는 바로가기를 표시하지 않는다', (tester) async {
+      await tester.pumpWidget(MaterialApp(home: SubjectDetailScreen(
+        year: 2026, semester: '1학기', subjectId: 'custom', subjectName: name,
+        uploadBuilder: (_) => const SizedBox())));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('공학 실습'), findsNothing);
+    });
+  }
 
   testWidgets('빈 자료, 검색, 중복 파일과 노트 식별자 전달', (tester) async {
     await tester.pumpWidget(screen());
