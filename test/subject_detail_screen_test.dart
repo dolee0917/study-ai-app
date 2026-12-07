@@ -20,7 +20,7 @@ void main() {
     year: 2026, semester: '1학기', subjectId: 'os', subjectName: '운영체제',
     uploadBuilder: (_) => Scaffold(appBar: AppBar(), body: const Text('업로드 화면'))));
 
-  for (final name in ['운영체제', '컴퓨터구조', '알고리즘', '네트워크', '자료구조', '시스템프로그래밍']) {
+  for (final name in ['운영체제', '컴퓨터구조', '알고리즘', '네트워크', '자료구조']) {
     testWidgets('기존 등록 $name 과목에서 같은 과목의 실습 화면으로 이동한다', (tester) async {
       await tester.pumpWidget(MaterialApp(home: SubjectDetailScreen(
         year: 2026, semester: '1학기', subjectId: 'existing-auto-id', subjectName: name,
@@ -43,7 +43,7 @@ void main() {
     });
   }
 
-  for (final name in ['교양 수학', '운영체제 실습', ' 운영체제', '운영체제 ']) {
+  for (final name in ['교양 수학', '운영체제 실습', ' 운영체제', '운영체제 ', '시스템프로그래밍']) {
     testWidgets('정확히 일치하지 않는 $name 과목에는 바로가기를 표시하지 않는다', (tester) async {
       await tester.pumpWidget(MaterialApp(home: SubjectDetailScreen(
         year: 2026, semester: '1학기', subjectId: 'custom', subjectName: name,

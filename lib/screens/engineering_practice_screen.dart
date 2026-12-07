@@ -2,6 +2,16 @@ import 'package:flutter/material.dart';
 import '../models/engineering_practice.dart';
 import 'page_replacement_screen.dart';
 import 'cpu_scheduling_screen.dart';
+import 'number_conversion_screen.dart';
+import 'cache_simulation_screen.dart';
+import 'instruction_pipeline_screen.dart';
+import 'sorting_practice_screen.dart';
+import 'search_practice_screen.dart';
+import 'shortest_path_screen.dart';
+import 'subnetting_screen.dart';
+import 'crc_simulation_screen.dart';
+import 'routing_simulation_screen.dart';
+import 'data_structure_screen.dart';
 
 const _navy = Color(0xFF0B1F3B);
 const _blue = Color(0xFF2563EB);
@@ -64,6 +74,9 @@ class EngineeringSubjectScreen extends StatelessWidget {
       const Text('실습 메뉴', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
       const SizedBox(height: 12),
       for (final topic in subject.topics)
+        if (subject.name == '컴퓨터구조' || subject.name == '알고리즘' || subject.name == '네트워크' || subject.name == '자료구조')
+          _ArchitectureTopic(topic: topic)
+        else
         Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: _border)),
           child: Padding(padding: const EdgeInsets.all(16), child: Column(
@@ -86,4 +99,38 @@ class EngineeringSubjectScreen extends StatelessWidget {
             ]))),
     ])),
   );
+}
+
+class _ArchitectureTopic extends StatelessWidget {
+  const _ArchitectureTopic({required this.topic});
+  final PracticeTopic topic;
+  @override
+  Widget build(BuildContext context) {
+    final (icon, english, description, screen) = switch (topic.name) {
+      '진법 변환' => (Icons.calculate_outlined, 'Number System Conversion', '2진수 · 8진수 · 10진수 · 16진수', const NumberConversionScreen()),
+      '캐시 메모리' => (Icons.memory_outlined, 'Cache Memory', '직접 사상 · 완전 연관 · 집합 연관', const CacheSimulationScreen()),
+      '명령어 파이프라인' => (Icons.account_tree_outlined, 'Instruction Pipeline', '5단계 처리 · 실행 사이클 · 성능 비교', const InstructionPipelineScreen()),
+      '정렬 알고리즘' => (Icons.sort, 'Sorting Algorithms', 'Bubble · Selection · Insertion', const SortingPracticeScreen()),
+      '탐색 알고리즘' => (Icons.search, 'Searching Algorithms', 'Linear · Binary', const SearchPracticeScreen()),
+      '최단 경로' => (Icons.account_tree_outlined, 'Shortest Path', '다익스트라 최단 경로', const ShortestPathScreen()),
+      '서브넷 계산' => (Icons.lan_outlined, 'Subnetting', 'IPv4 · CIDR · 호스트 범위', const SubnettingScreen()),
+      'CRC 오류 검출' => (Icons.verified_outlined, 'Cyclic Redundancy Check', 'XOR 나눗셈 · 오류 검출', const CrcSimulationScreen()),
+      '라우팅 알고리즘' => (Icons.account_tree_outlined, 'Routing Algorithms', 'Link State · Distance Vector', const RoutingSimulationScreen()),
+      '스택' => (Icons.layers_outlined, 'Stack', 'LIFO · Push · Pop · Peek', const DataStructureScreen(kind: StructureKind.stack)),
+      '큐' => (Icons.view_stream_outlined, 'Queue', '선형 큐 · 원형 큐', const DataStructureScreen(kind: StructureKind.queue)),
+      '연결 리스트' => (Icons.link, 'Singly Linked List', '노드 · 연결 · 순차 접근', const DataStructureScreen(kind: StructureKind.linkedList)),
+      _ => (Icons.account_tree_outlined, 'Binary Search Tree', '삽입 · 삭제 · 탐색 · 순회', const DataStructureScreen(kind: StructureKind.bst)),
+    };
+    return Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: _border)),
+      child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen)),
+        child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+          Container(width: 48, height: 48, decoration: BoxDecoration(color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: _blue)),
+          const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(topic.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _navy)),
+            Text(english, style: const TextStyle(fontSize: 12, color: _muted)),
+            Text(description, style: const TextStyle(fontSize: 13, color: _muted)),
+          ])), const Icon(Icons.chevron_right, color: _muted),
+        ]))));
+  }
 }
