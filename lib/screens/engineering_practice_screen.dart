@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/engineering_practice.dart';
+import 'page_replacement_screen.dart';
 
 const _navy = Color(0xFF0B1F3B);
 const _blue = Color(0xFF2563EB);
@@ -71,8 +72,12 @@ class EngineeringSubjectScreen extends StatelessWidget {
               Text(topic.purpose, style: const TextStyle(fontSize: 13, color: _muted)),
               if (topic.details != null) ...[const SizedBox(height: 6), Text(topic.details!, style: const TextStyle(fontSize: 13, color: _muted))],
               const SizedBox(height: 8),
-              Text(topic.priority ? '준비 중 · STEP 42 우선 구현' : '준비 중',
+              Text(topic.priority ? '실습 가능' : '준비 중',
                 style: const TextStyle(fontSize: 13, color: _blue, fontWeight: FontWeight.w600)),
+              if (topic.priority) Align(alignment: Alignment.centerRight,
+                child: TextButton.icon(onPressed: () => Navigator.push(context,
+                  MaterialPageRoute<void>(builder: (_) => const PageReplacementScreen())),
+                  icon: const Icon(Icons.play_arrow), label: const Text('실습 시작'))),
             ]))),
     ])),
   );
