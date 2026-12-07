@@ -10,6 +10,7 @@ class QuizScreen extends StatefulWidget {
   // 과목 및 학기 정보
   final String? subjectId;
   final String? semesterCode;
+  final bool returnToHistory;
 
   const QuizScreen({
     super.key,
@@ -17,13 +18,27 @@ class QuizScreen extends StatefulWidget {
     required this.fileName,
     this.subjectId,
     this.semesterCode,
+    this.returnToHistory = false,
   });
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
 }
 
+class QuizResultSummary {
+  QuizResultSummary(List<Map<String, dynamic>> answers)
+      : multipleTotal = answers.where((a) => a['type'] == 'multiple_choice').length,
+        multipleCorrect = answers.where((a) => a['type'] == 'multiple_choice' && a['isCorrect'] == true).length,
+        shortTotal = answers.where((a) => a['type'] == 'short_answer').length,
+        shortCorrect = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'correct').length,
+        shortPartial = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'partial').length,
+        shortIncorrect = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'incorrect').length;
+  final int multipleTotal, multipleCorrect, shortTotal, shortCorrect, shortPartial, shortIncorrect;
+  double get multipleAccuracy => multipleTotal == 0 ? 0 : multipleCorrect * 100 / multipleTotal;
+}
+
 class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
+  late final List<Map<String, dynamic>> _questions;
   late final String? _sessionUserId;
   int currentIndex = 0;
   int correctCount = 0;
@@ -40,14 +55,15 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   bool isCorrect = false;
 
   bool get _currentQuestionComplete {
-    if (!isAnswered || widget.questions.isEmpty) return false;
-    final question = widget.questions[currentIndex] as Map<String, dynamic>;
+    if (!isAnswered || _questions.isEmpty) return false;
+    final question = _questions[currentIndex];
     return question['type'] != 'short_answer' || selectedSelfAssessment != null;
   }
 
   @override
   void initState() {
     super.initState();
+    _questions = widget.questions.map((question) => Map<String, dynamic>.from(question as Map)).toList();
     _sessionUserId = StudyStorage.currentUserId();
   }
 
@@ -84,7 +100,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
   }
 
   bool _confirmSelfAssessment() {
-    final question = widget.questions[currentIndex] as Map<String, dynamic>;
+    final question = _questions[currentIndex];
     if (question['type'] != 'short_answer') return true;
     final assessment = selectedSelfAssessment;
     if (!isAnswered || assessment == null ||
@@ -108,8 +124,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
     // 이미 정답을 확인한 문제는 중복 기록하지 않음
     if (isAnswered) return;
 
-    final question = widget.questions[currentIndex]
-        as Map<String, dynamic>;
+    final question = _questions[currentIndex];
 
     final correctAnswer =
         question['answer'].toString().trim();
@@ -223,7 +238,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
 
     if (!mounted || !sessionValid) return;
 
-    // 기존 복습 완료 팝업 표시
+    final summary = QuizResultSummary(answers);
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -241,20 +256,30 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
           }
           return AlertDialog(
         title: const Text('복습 완료!'),
-        content: Text(
-          '총 ${widget.questions.length}문제를 '
-          '확인했습니다.\n\n'
-          '객관식 정답 수: $correctCount개\n'
-          '주관식은 모범답안으로 직접 확인해주세요.\n\n'
-          '복습 결과가 저장되었습니다.',
-        ),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Card(color: const Color(0xFFEAF2FF), child: Padding(
+              padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('객관식', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0B1F3B))),
+                Text('정답 ${summary.multipleCorrect} / ${summary.multipleTotal}문제'),
+                Text('정답률 ${summary.multipleAccuracy.toStringAsFixed(1)}%'),
+              ]))),
+            Card(color: Colors.white, child: Padding(
+              padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('주관식 · 사용자 자기평가 기준', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0B1F3B))),
+                Text('완전 정답 ${summary.shortCorrect} / ${summary.shortTotal}문제'),
+                Text('정답 ${summary.shortCorrect}개', style: const TextStyle(color: Colors.green)),
+                Text('부분 정답 ${summary.shortPartial}개', style: const TextStyle(color: Colors.orange)),
+                Text('오답 ${summary.shortIncorrect}개', style: const TextStyle(color: Colors.red)),
+              ]))),
+          ])),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
-              if (mounted) Navigator.pop(this.context);
+              if (mounted && sessionValid) Navigator.pop(this.context, widget.returnToHistory ? true : null);
             },
-            child: const Text('학습 노트로 돌아가기'),
+            child: Text(widget.returnToHistory ? '학습 기록 확인' : '학습 노트로 돌아가기'),
           ),
         ],
           );
@@ -276,8 +301,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
       );
     }
 
-    final question = widget.questions[currentIndex]
-        as Map<String, dynamic>;
+    final question = _questions[currentIndex];
 
     final isMultipleChoice =
         question['type'] == 'multiple_choice';

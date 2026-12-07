@@ -166,7 +166,7 @@ class StudyStorage {
         ...note,
         'questions': questions.map((question) {
           if (question is! Map) return question;
-          return {...question, 'difficulty': normalizeDifficulty(question['difficulty']),
+          return <String, dynamic>{...Map<String, dynamic>.from(question), 'difficulty': normalizeDifficulty(question['difficulty']),
             'keyPoints': normalizeKeyPoints(question['keyPoints'], type: question['type'])};
         }).toList(),
       };

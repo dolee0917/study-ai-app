@@ -5,6 +5,7 @@ import 'package:flutter_markdown/flutter_markdown.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'quiz_screen.dart';
+import 'study_history_screen.dart';
 import '../services/ai_api.dart';
 import '../services/study_storage.dart';
 import '../services/ai_error.dart';
@@ -20,6 +21,7 @@ class StudyNoteScreen extends StatefulWidget {
   final String? noteId;
   final String? noteUserId;
   final AiApiClient? apiClient;
+  final WidgetBuilder? historyScreenBuilder;
 
   const StudyNoteScreen({
     super.key,
@@ -32,6 +34,7 @@ class StudyNoteScreen extends StatefulWidget {
     this.noteId,
     this.noteUserId,
     this.apiClient,
+    this.historyScreenBuilder,
   });
 
 
@@ -112,6 +115,20 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<Stu
     return savedId;
   }
 
+  Future<void> _openQuiz(List<dynamic> questions) async {
+    final completed = await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => QuizScreen(questions: questions, fileName: widget.fileName,
+        subjectId: widget.subjectId, semesterCode: widget.semesterCode,
+        returnToHistory: true)));
+    if (!mounted || !sessionValid || completed != true) return;
+    final semesterMatch = RegExp(r'^(\d{4})-([12])$').firstMatch(widget.semesterCode ?? '');
+    Navigator.pushReplacement(context, MaterialPageRoute<void>(builder: (context) =>
+      widget.historyScreenBuilder?.call(context) ?? StudyHistoryScreen(
+        initialYear: semesterMatch == null ? null : int.parse(semesterMatch.group(1)!),
+        initialSemester: semesterMatch == null ? null : '${semesterMatch.group(2)}학기',
+        initialSubjectId: widget.subjectId)));
+  }
+
   
     Future<void> generateQuiz() async {
     if (isGeneratingQuiz || isSaving || isLoadingQuestions || questionLoadFailed) return;
@@ -174,17 +191,7 @@ setState(() {
   isSaved = true;
 });
 
-await Navigator.push(
-  context,
-  MaterialPageRoute(
-    builder: (context) => QuizScreen(
-      questions: generatedQuestions,
-      fileName: widget.fileName,
-      subjectId: widget.subjectId,
-      semesterCode: widget.semesterCode,
-    ),
-  ),
-);
+await _openQuiz(generatedQuestions);
 
     } catch (e) {
         if (!mounted || !sessionValid) return;
@@ -380,10 +387,7 @@ await Navigator.push(
                 if (quizQuestions.isNotEmpty) ...[
                   Text('저장된 문제 ${quizQuestions.length}개'),
                   ElevatedButton.icon(
-                    onPressed: isGeneratingQuiz || isSaving ? null : () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => QuizScreen(questions: quizQuestions,
-                        fileName: widget.fileName, subjectId: widget.subjectId,
-                        semesterCode: widget.semesterCode))),
+                    onPressed: isGeneratingQuiz || isSaving ? null : () => _openQuiz(quizQuestions),
                     icon: const Icon(Icons.play_arrow), label: const Text('문제 풀이 시작')),
                 ],
                 if (isGeneratingQuiz) ...[
