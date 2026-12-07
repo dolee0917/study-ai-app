@@ -4,7 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 
 class SubjectManagementScreen extends StatefulWidget {
-  const SubjectManagementScreen({super.key});
+  const SubjectManagementScreen({super.key, this.initialYear, this.initialSemester});
+  final int? initialYear;
+  final String? initialSemester;
 
   @override
   State<SubjectManagementScreen> createState() =>
@@ -16,6 +18,13 @@ class _SubjectManagementScreenState
   int selectedYear = DateTime.now().year;
   String selectedSemester =
       DateTime.now().month <= 6 ? '1학기' : '2학기';
+
+  @override
+  void initState() {
+    super.initState();
+    selectedYear = widget.initialYear ?? selectedYear;
+    selectedSemester = widget.initialSemester ?? selectedSemester;
+  }
 
 
 Future<void> deleteSubject(
@@ -299,23 +308,27 @@ Future<void> showAddSubjectDialog() async {
     context: context,
     builder: (dialogContext) {
       String inputName = '';
+      String? choice;
 
       return StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
             title: const Text('수강 과목 추가'),
-            content: TextField(
-              autofocus: true,
-              maxLength: 50,
-              decoration: const InputDecoration(
-                labelText: '과목명',
-                hintText: '예: 운영체제',
-                border: OutlineInputBorder(),
+            content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButtonFormField<String>(
+                initialValue: choice,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: '과목 선택'),
+                items: const ['운영체제', '컴퓨터구조', '알고리즘', '네트워크', '자료구조', '시스템프로그래밍', '기타']
+                    .map((name) => DropdownMenuItem(value: name, child: Text(name))).toList(),
+                onChanged: (value) => setDialogState(() => choice = value),
               ),
-              onChanged: (value) {
-                inputName = value;
-              },
-            ),
+              if (choice == '기타') TextField(
+                maxLength: 50,
+                decoration: const InputDecoration(labelText: '과목명', border: OutlineInputBorder()),
+                onChanged: (value) => inputName = value,
+              ),
+            ])),
             actions: [
               TextButton(
                 onPressed: () {
@@ -325,7 +338,8 @@ Future<void> showAddSubjectDialog() async {
               ),
               ElevatedButton(
                 onPressed: () {
-                  if (inputName.trim().isEmpty) {
+                  final name = choice == '기타' ? inputName.trim() : (choice ?? '');
+                  if (name.isEmpty) {
                     ScaffoldMessenger.of(dialogContext)
                         .showSnackBar(
                       const SnackBar(
@@ -337,7 +351,7 @@ Future<void> showAddSubjectDialog() async {
 
                   Navigator.pop(
                     dialogContext,
-                    inputName.trim(),
+                    name,
                   );
                 },
                 child: const Text('추가'),

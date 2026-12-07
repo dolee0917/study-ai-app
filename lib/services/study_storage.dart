@@ -198,6 +198,7 @@ class StudyStorage {
     String? noteId,
     String? expectedUserId,
     StudyAuthSnapshot? expectedSession,
+    bool appendQuestions = false,
   }) async {
     final session = expectedSession ?? authSession.capture();
     authSession.check(session);
@@ -213,6 +214,9 @@ class StudyStorage {
 
     final id = noteId ?? DateTime.now().microsecondsSinceEpoch.toString();
     final index = notes.indexWhere((note) => note['id'] == id);
+    if (appendQuestions && index == -1) {
+      throw StateError('기존 학습 노트를 찾을 수 없습니다.');
+    }
     if (index != -1 && notes[index]['userId'] != uid) {
       throw StateError('다른 사용자 또는 소유자가 없는 학습 노트는 변경할 수 없습니다.');
     }
@@ -224,6 +228,30 @@ class StudyStorage {
             notes[index]['summaryText'] != summaryText)) {
       throw StateError('학습 노트 식별 정보가 일치하지 않습니다.');
     }
+    final existingQuestions = index == -1 ? null : notes[index]['questions'];
+    if (appendQuestions && existingQuestions is! List) {
+      throw StateError('기존 문제 목록을 확인할 수 없습니다.');
+    }
+    final mergedQuestions = <dynamic>[
+      if (appendQuestions) ...existingQuestions as List,
+    ];
+    final seen = <String>{};
+    String questionKey(dynamic item) => item is Map
+        ? (item['question']?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase()
+        : '';
+    if (appendQuestions) {
+      for (final item in mergedQuestions) {
+        final key = questionKey(item);
+        if (key.isNotEmpty) seen.add(key);
+      }
+    }
+    for (final item in questions) {
+      final key = questionKey(item);
+      if (!appendQuestions || key.isEmpty || seen.add(key)) {
+        mergedQuestions.add(item is Map && item['questionId'] is String &&
+            (item['questionId'] as String).isNotEmpty ? {...item, 'noteId': id} : item);
+      }
+    }
     final newNote = {
       if (index != -1) ...notes[index],
       'id': id,
@@ -231,13 +259,7 @@ class StudyStorage {
       'fileName': fileName,
       'summaryText': summaryText,
       'originalText': originalText,
-      'questions': questions.map((item) {
-        if (item is Map && item['questionId'] is String &&
-            (item['questionId'] as String).isNotEmpty) {
-          return {...item, 'noteId': id};
-        }
-        return item;
-      }).toList(),
+      'questions': mergedQuestions,
       'subjectId': subjectId,
       'semesterCode': semesterCode,
       'createdAt': index == -1

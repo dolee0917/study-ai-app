@@ -8,7 +8,10 @@ import 'wrong_answer_screen.dart';
 import 'quiz_history_detail_screen.dart';
 
 class StudyHistoryScreen extends StatefulWidget {
-  const StudyHistoryScreen({super.key});
+  const StudyHistoryScreen({super.key, this.initialYear, this.initialSemester, this.initialSubjectId});
+  final int? initialYear;
+  final String? initialSemester;
+  final String? initialSubjectId;
 
   @override
   State<StudyHistoryScreen> createState() =>
@@ -55,6 +58,9 @@ class _StudyHistoryScreenState
 @override
 void initState() {
   super.initState();
+  selectedYear = widget.initialYear ?? selectedYear;
+  selectedSemester = widget.initialSemester ?? selectedSemester;
+  selectedSubjectId = widget.initialSubjectId;
   _refreshNotes();
   _refreshQuizResults();
 }
@@ -134,8 +140,8 @@ void initState() {
                       border: OutlineInputBorder(),
                     ),
                     items: List.generate(
-                      6,
-                      (index) => DateTime.now().year - index,
+                      11,
+                      (index) => DateTime.now().year - 5 + index,
                     ).map((year) => DropdownMenuItem<int>(
                       value: year,
                       child: Text('$year년'),

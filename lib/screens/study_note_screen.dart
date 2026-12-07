@@ -44,6 +44,8 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<Stu
   List<dynamic> quizQuestions = [];
   bool isSaving = false;
   bool isSaved = false;
+  bool isLoadingQuestions = false;
+  bool questionLoadFailed = false;
   late final String? _screenUserId;
   late String? _noteId = widget.isFromHistory && widget.noteUserId != null
       ? widget.noteId
@@ -53,9 +55,34 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<Stu
   void initState() {
     super.initState();
     _screenUserId = StudyStorage.currentUserId();
+    if (widget.isFromHistory) _loadQuestions();
   }
 
-  Future<String> _saveNote(List<dynamic> questions) async {
+  Future<void> _loadQuestions() async {
+    setState(() { isLoadingQuestions = true; questionLoadFailed = false; });
+    try {
+      final id = _noteId ?? await StudyStorage.findExistingNoteId(
+        fileName: widget.fileName, summaryText: widget.summaryText,
+        originalText: widget.originalText, subjectId: widget.subjectId,
+        semesterCode: widget.semesterCode);
+      final notes = await StudyStorage.loadOwnedNotes();
+      requireSession();
+      final matches = notes.where((note) => note['id'] == id).toList();
+      if (matches.length != 1 || matches.single['questions'] is! List) {
+        throw StateError('기존 문제 목록을 확인할 수 없습니다.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _noteId = id;
+        quizQuestions = List<dynamic>.from(matches.single['questions'] as List);
+        isLoadingQuestions = false;
+      });
+    } catch (_) {
+      if (mounted && sessionValid) setState(() { isLoadingQuestions = false; questionLoadFailed = true; });
+    }
+  }
+
+  Future<String> _saveNote(List<dynamic> questions, {bool append = false}) async {
     if (!sessionValid || _screenUserId == null || StudyStorage.currentUserId() != _screenUserId ||
         (widget.isFromHistory && widget.noteUserId != _screenUserId)) {
       throw StateError('학습 노트의 사용자를 확인할 수 없습니다.');
@@ -78,6 +105,7 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<Stu
       semesterCode: widget.semesterCode,
       expectedUserId: _screenUserId,
       expectedSession: sessionSnapshot,
+      appendQuestions: append,
     );
     requireSession();
     _noteId = savedId;
@@ -86,7 +114,7 @@ class _StudyNoteScreenState extends State<StudyNoteScreen> with StudySession<Stu
 
   
     Future<void> generateQuiz() async {
-    if (isGeneratingQuiz || isSaving) return;
+    if (isGeneratingQuiz || isSaving || isLoadingQuestions || questionLoadFailed) return;
 
     setState(() {
         isGeneratingQuiz = true;
@@ -125,7 +153,8 @@ if (responseQuestions.any((item) =>
 }
 
 final generatedQuestions = StudyStorage.prepareGeneratedQuestions(responseQuestions);
-final savedNoteId = await _saveNote(generatedQuestions);
+final append = widget.isFromHistory || isSaved;
+final savedNoteId = await _saveNote(generatedQuestions, append: append);
 if (!sessionValid || StudyStorage.currentUserId() != _screenUserId) {
   throw StateError('로그인 사용자가 변경되었습니다.');
 }
@@ -133,6 +162,13 @@ for (final question in generatedQuestions) {
   question['noteId'] = savedNoteId;
 }
 if (!mounted || !sessionValid) return;
+if (append) {
+  await _loadQuestions();
+  if (!mounted || !sessionValid) return;
+  if (questionLoadFailed) throw StateError('문제 목록을 불러오지 못했습니다.');
+  setState(() => isSaved = true);
+  return;
+}
 setState(() {
   quizQuestions = generatedQuestions;
   isSaved = true;
@@ -218,7 +254,7 @@ await Navigator.push(
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(16),
           child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -226,7 +262,7 @@ await Navigator.push(
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: const Color(0xFFF1EEFF),
+                color: const Color(0xFFEAF2FF),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(
@@ -234,7 +270,7 @@ await Navigator.push(
                 children: [
                   const Icon(
                     Icons.menu_book,
-                    color: Color(0xFF9185E8),
+                    color: Color(0xFF2563EB),
                     size: 32,
                   ),
                   const SizedBox(height: 12),
@@ -261,7 +297,7 @@ await Navigator.push(
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF5143A8),
+                color: Color(0xFF0B1F3B),
               ),
             ),
 
@@ -279,21 +315,21 @@ await Navigator.push(
                 h1: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF5143A8),
+                  color: Color(0xFF0B1F3B),
                 ),
                 h2: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF5143A8),
+                  color: Color(0xFF0B1F3B),
                 ),
                 h3: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF6759BC),
+                  color: Color(0xFF2563EB),
                 ),
                 strong: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF42358F),
+                  color: Color(0xFF0B1F3B),
                 ),
                 pPadding: const EdgeInsets.only(bottom: 8),
                 h2Padding: const EdgeInsets.only(
@@ -329,15 +365,27 @@ await Navigator.push(
 
             // 향후 복습 문제 기능 연결 예정
             ElevatedButton.icon(
-                onPressed: (isGeneratingQuiz || isSaving) ? null : generateQuiz,
+                onPressed: (isGeneratingQuiz || isSaving || isLoadingQuestions || questionLoadFailed) ? null : generateQuiz,
                 icon: const Icon(Icons.quiz_outlined),
                 label: Text(
                     isGeneratingQuiz
                         ? '복습 문제 생성 중...'
-                        : '복습 문제 생성하기',
+                        : (widget.isFromHistory || quizQuestions.isNotEmpty ? '새 문제 추가 생성' : '복습 문제 생성하기'),
                 ),
                 ),
 
+                if (isLoadingQuestions) const CircularProgressIndicator(),
+                if (questionLoadFailed) TextButton(onPressed: _loadQuestions,
+                  child: const Text('문제 목록을 불러오지 못했습니다. 다시 시도')),
+                if (quizQuestions.isNotEmpty) ...[
+                  Text('저장된 문제 ${quizQuestions.length}개'),
+                  ElevatedButton.icon(
+                    onPressed: isGeneratingQuiz || isSaving ? null : () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => QuizScreen(questions: quizQuestions,
+                        fileName: widget.fileName, subjectId: widget.subjectId,
+                        semesterCode: widget.semesterCode))),
+                    icon: const Icon(Icons.play_arrow), label: const Text('문제 풀이 시작')),
+                ],
                 if (isGeneratingQuiz) ...[
                 const SizedBox(height: 20),
                 const Center(

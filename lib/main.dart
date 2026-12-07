@@ -86,6 +86,8 @@ class StudyAiApp extends StatelessWidget {
                   profileName: profile?['name'] is String ? profile!['name'] as String : null,
                   profile: profile ?? const {},
                   uploadScreenBuilder: (context) => const PdfUploadPage(),
+                  subjectUploadBuilder: (year, semester, subjectId) => PdfUploadPage(
+                    initialYear: year, initialSemester: semester, initialSubjectId: subjectId),
                 );
               }
               return const ProfileSetupScreen();
@@ -101,7 +103,10 @@ class StudyAiApp extends StatelessWidget {
 }
 
 class PdfUploadPage extends StatefulWidget {
-  const PdfUploadPage({super.key});
+  const PdfUploadPage({super.key, this.initialYear, this.initialSemester, this.initialSubjectId});
+  final int? initialYear;
+  final String? initialSemester;
+  final String? initialSubjectId;
 
   @override
   State<PdfUploadPage> createState() => _PdfUploadPageState();
@@ -122,6 +127,14 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
 
   String? selectedSubjectId;
   String? selectedSubjectName;
+
+  @override
+  void initState() {
+    super.initState();
+    selectedYear = widget.initialYear ?? selectedYear;
+    selectedSemester = widget.initialSemester ?? selectedSemester;
+    selectedSubjectId = widget.initialSubjectId;
+  }
 
   // Firestore 학기 문서 ID (예: 2026-2)
   String get selectedSemesterCode =>
@@ -252,7 +265,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
     if (!sessionValid) return sessionExpired();
     return Scaffold(
       appBar: AppBar(title: const Text('강의자료 업로드'), centerTitle: true),
-      body: SingleChildScrollView(
+      body: SafeArea(child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,7 +500,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
             ],
           ],
         ),
-      ),
+      )),
     );
   }
 }

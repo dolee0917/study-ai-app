@@ -10,6 +10,20 @@ HomeExam exam(String id, DateTime? date, {String? subject = 'math'}) => HomeExam
 );
 
 void main() {
+  testWidgets('추천 가능한 문제가 없을 때 실제 0문제를 표시한다', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ExamStatusCard(
+      uid: 'user', exams: Stream.value([exam('zero', DateTime.now())]),
+      subjectLoader: (_, _) async => '운영체제',
+      statsLoader: (_, _) async => {'remainingWeakCount': 0, 'resolutionRate': 0.0},
+      countLoader: (_, _) async => 0,
+    ))));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('오늘의 추천 복습: 0문제'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('오늘 이후 가장 가까운 날짜와 같은 날짜의 문서 ID 순서', () {
     final now = DateTime(2026, 5, 10, 20);
     final selected = nearestHomeExam([

@@ -1,19 +1,66 @@
-import 'dart:math';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'study_history_screen.dart';
-import 'review_selection_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'subject_management_screen.dart';
 import 'study_analysis_screen.dart';
 import 'exam_management_screen.dart';
 import 'exam_date_utils.dart';
 import 'profile_setup_screen.dart';
+import 'study_session.dart';
+import 'subject_detail_screen.dart';
+import 'wrong_answer_screen.dart';
+import 'studia_tab_shell.dart';
 import '../services/study_storage.dart';
 
-const _lavender = Color(0xFF8576D8);
-const _ink = Color(0xFF242B50);
+const _lavender = Color(0xFF2563EB);
+const _ink = Color(0xFF0B1F3B);
+
+Map<String, int> countSubjectNotes(
+    Iterable<Map<String, dynamic>> notes, String uid, String semesterCode) {
+  final counts = <String, int>{};
+  for (final note in notes) {
+    if (note['userId'] != uid || note['semesterCode'] != semesterCode) continue;
+    final id = note['subjectId'];
+    if (id is String) counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+class HomeSubjectGrid extends StatelessWidget {
+  const HomeSubjectGrid({super.key, required this.subjects, required this.counts,
+    required this.onSelect});
+  final Map<String, String> subjects;
+  final Map<String, int> counts;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = subjects.entries.toList();
+    return GridView.builder(
+      shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, mainAxisExtent: 160),
+      itemCount: entries.length, itemBuilder: (context, index) {
+        final subject = entries[index];
+        return Material(color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFE2E8F0))),
+          child: InkWell(borderRadius: BorderRadius.circular(16),
+            onTap: () => onSelect(subject.key),
+            child: Padding(padding: const EdgeInsets.all(16), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.folder_rounded, color: _lavender, size: 40),
+                const SizedBox(height: 12),
+                Text(subject.value, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF111827))),
+                const SizedBox(height: 4),
+                Text('학습 자료 ${counts[subject.key] ?? 0}개',
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+              ]))));
+      });
+  }
+}
 
 class HomeExam {
   const HomeExam({required this.id, required this.title, required this.date,
@@ -214,76 +261,73 @@ class ExamStatusCardState extends State<ExamStatusCard> with WidgetsBindingObser
 /// Pass your existing PDF upload widget through [uploadScreenBuilder].
 class StudyHomeScreen extends StatefulWidget {
   const StudyHomeScreen({super.key, required this.uploadScreenBuilder,
-    required this.userId, this.profileName, this.profile = const {}});
+    required this.userId, this.profileName, this.profile = const {}, this.subjectUploadBuilder,
+    this.subjectsStreamLoader, this.currentUidLoader});
 
   final WidgetBuilder uploadScreenBuilder;
   final String userId;
   final String? profileName;
   final Map<String, dynamic> profile;
+  final Widget Function(int year, String semester, String subjectId)? subjectUploadBuilder;
+  final Stream<QuerySnapshot<Map<String, dynamic>>> Function(String uid, String semesterCode)? subjectsStreamLoader;
+  final String? Function()? currentUidLoader;
 
   @override
   State<StudyHomeScreen> createState() => _StudyHomeScreenState();
 }
 
-class _StudyHomeScreenState extends State<StudyHomeScreen> {
-  final _examCardKey = GlobalKey<ExamStatusCardState>();
-  late final Stream<User?> _authChanges = FirebaseAuth.instance.authStateChanges();
-  int _tab = 0;
-  final _random = Random();
-  final _messages = const [
-    '오늘도 효율적으로 공부해봐요!',
-    '오늘은 무엇을 공부해볼까요?',
-    '작은 성취가 큰 변화를 만들어요.',
-    '오늘의 학습 목표를 달성해봐요!',
-    '꾸준한 공부가 실력이 됩니다.',
-  ];
-  late final String _message = _messages[_random.nextInt(_messages.length)];
+class _StudyHomeScreenState extends State<StudyHomeScreen> with StudySession<StudyHomeScreen> {
+  int _year = DateTime.now().year;
+  int _analysisRevision = 0;
+  String _semester = DateTime.now().month <= 6 ? '1학기' : '2학기';
+  late Future<List<Map<String, dynamic>>> _notes;
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _subjects;
+  String get _semesterCode => '$_year-${_semester == '1학기' ? '1' : '2'}';
+
+  @override
+  void initState() {
+    super.initState();
+    _notes = StudyStorage.loadOwnedNotes();
+    _updateSubjects();
+  }
+
+  void _updateSubjects() {
+    _subjects = widget.subjectsStreamLoader?.call(widget.userId, _semesterCode) ??
+        FirebaseFirestore.instance.collection('users').doc(widget.userId)
+        .collection('semesters').doc(_semesterCode).collection('subjects').snapshots();
+  }
+
+  void _refreshHome() {
+    if (!mounted) return;
+    setState(() { _notes = StudyStorage.loadOwnedNotes(); _analysisRevision++; });
+  }
+
+  Future<void> _openPage(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    _refreshHome();
+  }
 
   void _openUpload() {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: widget.uploadScreenBuilder,
-    )).then((_) => _refreshExamCard());
-  }
-
-  void _refreshExamCard() {
-    if (mounted) _examCardKey.currentState?.refresh();
+    )).then((_) => _refreshHome());
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!sessionValid || sessionUid != widget.userId) return sessionExpired();
     return Theme(
       data: Theme.of(context).copyWith(
-        scaffoldBackgroundColor: const Color(0xFFF9F9FF),
-        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFFF9F9FF), foregroundColor: _ink),
+        scaffoldBackgroundColor: const Color(0xFFF9FAFB),
+        appBarTheme: const AppBarTheme(backgroundColor: _ink, foregroundColor: Colors.white),
       ),
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text(
-            'Study AI',
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              color: _ink,
-            ),
-          ),
-          elevation: 0,
-        ),
-        body: _tab == 0
-          ? _home()
-          : _tab == 1
-              ? const StudyHistoryScreen()
-              : _myPage(),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          backgroundColor: Colors.white,
-          indicatorColor: const Color(0xFFE9E4FF),
-          onDestinationSelected: (index) => setState(() => _tab = index),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '홈'),
-            NavigationDestination(icon: Icon(Icons.menu_book_outlined), label: '학습 기록'),
-            NavigationDestination(icon: Icon(Icons.person_outline), label: '내 정보'),
-          ],
-        ),
-      ),
+      child: StudiaTabShell(pages: [
+        (_) => _home(),
+        (_) => _studyMenu(),
+        (_) => const SafeArea(child: Center(child: Text('공학 실습 준비 중입니다.'))),
+        (_) => StudyAnalysisScreen(key: ValueKey(_analysisRevision)),
+        (_) => SafeArea(child: _myPage()),
+      ]),
     );
   }
   Widget _myPage() {
@@ -393,203 +437,118 @@ class _StudyHomeScreenState extends State<StudyHomeScreen> {
   }
 
   Widget _home() {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    final currentUid = widget.currentUidLoader != null
+        ? widget.currentUidLoader!() : FirebaseAuth.instance.currentUser?.uid;
+    final name = currentUid == widget.userId ? widget.profileName?.trim() : null;
+    return SafeArea(bottom: false, child: ListView(
+      padding: const EdgeInsets.only(bottom: 28),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFFE5EFFF), Color(0xFFECE4FF)]),
-            borderRadius: BorderRadius.circular(24),
-          ),
+        Container(padding: const EdgeInsets.fromLTRB(20, 20, 20, 24), color: _ink,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              FirebaseAuth.instance.currentUser?.uid == widget.userId &&
-                      (widget.profileName?.trim().isNotEmpty ?? false)
-                  ? '${widget.profileName!.trim()}님, 반갑습니다! 👋'
-                  : '반갑습니다! 👋',
-              style: const TextStyle(fontSize: 23, fontWeight: FontWeight.bold, color: _ink),
-            ),
-            const SizedBox(height: 10),
-            Text(_message, style: const TextStyle(fontSize: 15, color: Color(0xFF58628A))),
-          ]),
-        ),
-        const SizedBox(height: 22),
-        StreamBuilder<User?>(
-          stream: _authChanges,
-          builder: (context, snapshot) {
-            final user = snapshot.data;
-            if (user == null || FirebaseAuth.instance.currentUser?.uid != user.uid) {
-              return const SizedBox.shrink();
-            }
-            return ExamStatusCard(
-              key: _examCardKey,
-              uid: user.uid,
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.13,
-          children: [
-            _feature('강의자료 업로드', 'PDF 파일을 등록해요', Icons.upload_file, const Color(0xFFF1E9FF), _openUpload),
-            _feature('학습 기록', '공부한 내용을 확인해요', Icons.auto_stories_outlined, const Color(0xFFE6F1FF), () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const StudyHistoryScreen(),
-                ),
-              ).then((_) => _refreshExamCard());
-            }),
-            _feature('복습하기', '배운 내용을 복습해요', Icons.refresh_rounded, const Color(0xFFFFF1E4), () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const ReviewSelectionScreen(),
-                ),
-              ).then((_) => _refreshExamCard());
-            },),
-            _feature(
-              '시험 공부 대비하기',
-              '시험을 준비해요',
-              Icons.fact_check_outlined,
-              const Color(0xFFE6F7F3),
-              () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const ExamManagementScreen(),
-                  ),
-                ).then((_) => _refreshExamCard());
-              },
-            ),
-          ],
-        ),
+            const Text('Studia', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            Text(name == null || name.isEmpty ? '반갑습니다' : '$name님, 반갑습니다',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+          ])),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const SizedBox(height: 16),
-
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 10,
-            ),
-            leading: const Icon(
-              Icons.menu_book_rounded,
-              color: _lavender,
-              size: 30,
-            ),
-            title: const Text(
-              '수강 과목 관리',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
-            ),
-            subtitle: const Text(
-              '학기별 수강 과목을 등록하고 관리해요',
-            ),
+        Row(children: [
+          Expanded(child: DropdownButtonFormField<int>(
+            key: ValueKey('home-year-$_year'), initialValue: _year, isExpanded: true,
+            decoration: InputDecoration(labelText: '학년도', isDense: true, filled: true, fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0)))),
+            items: List.generate(11, (i) => DateTime.now().year - 5 + i)
+              .map((year) => DropdownMenuItem(value: year, child: Text('$year년'))).toList(),
+            onChanged: (v) { if (v != null) setState(() { _year = v; _updateSubjects(); }); },
+          )),
+          const SizedBox(width: 12),
+          Expanded(child: DropdownButtonFormField<String>(
+            key: ValueKey('home-semester-$_semester'), initialValue: _semester, isExpanded: true,
+            decoration: InputDecoration(labelText: '학기', isDense: true, filled: true, fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE2E8F0)))),
+            items: const [DropdownMenuItem(value: '1학기', child: Text('1학기')),
+              DropdownMenuItem(value: '2학기', child: Text('2학기'))],
+            onChanged: (v) { if (v != null) setState(() { _semester = v; _updateSubjects(); }); },
+          )),
+        ]),
+        const SizedBox(height: 24),
+        Row(children: [
+          const Expanded(child: Text('나의 과목', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+          TextButton.icon(onPressed: _manageSubjects, icon: const Icon(Icons.add), label: const Text('과목 추가')),
+        ]),
+        if (currentUid != widget.userId)
+          const Text('로그인 정보를 확인해 주세요.')
+        else
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            key: ValueKey('${widget.userId}/$_semesterCode'),
+            stream: _subjects,
+            builder: (context, subjects) {
+              if (subjects.hasError) { return const Text('과목 목록을 불러오지 못했습니다.'); }
+              if (!subjects.hasData) return const Center(child: CircularProgressIndicator());
+              final docs = subjects.data!.docs;
+              if (docs.isEmpty) { return Card(child: Padding(
+                padding: const EdgeInsets.all(24), child: Column(children: [
+                  const Text('이 학기에 등록된 과목이 없습니다.'),
+                  TextButton(onPressed: _manageSubjects, child: const Text('과목 추가')),
+                ]))); }
+              return FutureBuilder<List<Map<String, dynamic>>>(
+                future: _notes, builder: (context, notes) {
+                  if (notes.hasError) { return Column(children: [
+                    const Text('학습 자료를 불러오지 못했습니다.'),
+                    TextButton(onPressed: _refreshHome, child: const Text('다시 시도'))]); }
+                  if (!notes.hasData) return const Center(child: CircularProgressIndicator());
+                  final counts = countSubjectNotes(notes.data!, widget.userId, _semesterCode);
+                  return HomeSubjectGrid(
+                    subjects: {for (final doc in docs) doc.id: doc.data()['name']?.toString() ?? '이름 없는 과목'},
+                    counts: counts,
+                    onSelect: (id) => _openPage(SubjectDetailScreen(
+                      year: _year, semester: _semester, subjectId: id,
+                      subjectName: docs.firstWhere((doc) => doc.id == id).data()['name']?.toString() ?? '이름 없는 과목',
+                      uploadBuilder: widget.subjectUploadBuilder == null
+                          ? widget.uploadScreenBuilder
+                          : (_) => widget.subjectUploadBuilder!(_year, _semester, id))),
+                  );
+                });
+            }),
+        const SizedBox(height: 24),
+        Material(color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(14),
+          child: ListTile(contentPadding: const EdgeInsets.all(16),
+            leading: const Icon(Icons.track_changes, color: _lavender),
+            title: const Text('오늘의 학습', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('시험 일정과 추천 복습을 확인하세요.'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const SubjectManagementScreen(),
-                ),
-              ).then((_) => _refreshExamCard());
-            },
-          ),
-        
-        ),
-        const SizedBox(height: 12),
-
-        Card(
-          color: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 10,
-            ),
-            leading: const Icon(
-              Icons.bar_chart_rounded,
-              color: _lavender,
-              size: 30,
-            ),
-            title: const Text(
-              '학습 성취도 분석',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
-            ),
-            subtitle: const Text(
-              '정답률과 취약 문제를 확인해요',
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      const StudyAnalysisScreen(),
-                ),
-              ).then((_) => _refreshExamCard());
-            },
-          ),
-        ),
-
-        const SizedBox(height: 26),
-        const Text('최근 학습 자료', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: _ink)),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 14),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-          child: const Column(children: [
-            Icon(Icons.folder_open_outlined, size: 35, color: _lavender),
-            SizedBox(height: 10),
-            Text('아직 표시할 학습 자료가 없습니다.', style: TextStyle(color: Color(0xFF77809B))),
-            SizedBox(height: 5),
-            Text('강의자료를 업로드하면 이곳에서 확인할 수 있어요.', textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, color: Color(0xFF9299AE))),
-          ]),
-        ),
+            onTap: () => _openPage(const ExamManagementScreen()))),
+        ])),
       ],
-    );
+    ));
   }
 
-  Widget _feature(String title, String subtitle, IconData icon, Color background, VoidCallback onTap) {
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: _lavender, size: 30),
-            const Spacer(),
-            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: _ink)),
-            const SizedBox(height: 5),
-            Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: Color(0xFF66708F))),
-          ]),
-        ),
-      ),
-    );
-  }
+  void _manageSubjects() => _openPage(SubjectManagementScreen(initialYear: _year, initialSemester: _semester));
+
+  Widget _studyMenu() => SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('학습', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 20),
+    const Text('시험 대비', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+    const SizedBox(height: 12),
+    _menu('시험 대비 및 복습', '시험 일정 관리 · 추천 복습 · 맞춤 복습', Icons.event,
+      () => _openPage(const ExamManagementScreen())),
+    const SizedBox(height: 12),
+    const Text('복습 관리', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+    const SizedBox(height: 12),
+    _menu('오답노트', '틀린 문제를 다시 확인해요', Icons.refresh, () => _openPage(const WrongAnswerScreen())),
+    _menu('전체 학습 기록', '저장된 학습 내용을 확인해요', Icons.history, () => _openPage(const StudyHistoryScreen())),
+    _menu('강의자료 업로드', 'PDF로 학습 자료를 만들어요', Icons.upload_file, _openUpload),
+    _menu('과목 관리', '학기별 과목을 관리해요', Icons.folder_outlined, _manageSubjects),
+  ]));
+
+  Widget _menu(String title, String subtitle, IconData icon, VoidCallback action) => Card(
+    color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 12),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    child: ListTile(contentPadding: const EdgeInsets.all(16),
+      leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(
+        color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: _lavender)),
+      title: Text(title), subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right), onTap: action),
+  );
 }

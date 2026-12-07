@@ -28,6 +28,35 @@ void main() {
     questions: items,
   );
 
+  test('추가 생성은 기존 문제와 ID를 보존하고 중복을 제외한다', () async {
+    final old = List.generate(8, (i) => {'question': '기존 $i', 'questionId': 'old-$i'});
+    await save('note', items: old);
+    Future<String> append(List<dynamic> items) => StudyStorage.saveNote(
+      noteId: 'note', fileName: 'same.pdf', summaryText: '요약', originalText: '본문',
+      semesterCode: '2026-1', subjectId: 'math', questions: items, appendQuestions: true);
+    await Future.wait([
+      append([{'question': '기존 0', 'questionId': 'duplicate'}, {'question': '새 문제', 'questionId': 'new-1'}]),
+      append([{'question': '새 문제', 'questionId': 'new-2'}, {'question': '다른 문제', 'questionId': 'new-3'}]),
+    ]);
+    final note = (await StudyStorage.loadOwnedNotes()).single;
+    final saved = note['questions'] as List;
+    expect(note['id'], 'note');
+    expect(saved, hasLength(10));
+    expect(saved.take(8).map((q) => q['questionId']), List.generate(8, (i) => 'old-$i'));
+    expect(saved.where((q) => q['question'] == '새 문제'), hasLength(1));
+    expect(saved.every((q) => q['noteId'] == 'note'), isTrue);
+  });
+
+  test('추가 저장 실패는 기존 목록을 보존한다', () async {
+    await save('note', items: questions);
+    final prefs = await SharedPreferences.getInstance();
+    final before = prefs.getString('study_notes');
+    await expectLater(StudyStorage.saveNote(noteId: 'note', fileName: 'same.pdf',
+      summaryText: '요약', originalText: '본문', semesterCode: '2026-1', subjectId: 'math',
+      questions: [Object()], appendQuestions: true), throwsA(isA<JsonUnsupportedObjectError>()));
+    expect(prefs.getString('study_notes'), before);
+  });
+
   test('노트 저장 후 생성 문제 갱신과 생성 먼저 저장 모두 한 노트를 유지한다', () async {
     await save('first');
     await save('first', items: questions);
