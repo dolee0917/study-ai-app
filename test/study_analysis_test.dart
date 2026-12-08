@@ -202,7 +202,7 @@ void main() {
   testWidgets('기록이 없으면 분석 안내 화면 표시', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: StudyAnalysisScreen()));
     await tester.pumpAndSettle();
-    expect(find.textContaining('아직 분석할 객관식 학습 기록이 없습니다.'), findsOneWidget);
+    expect(find.textContaining('평가 기록 없음'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -253,7 +253,7 @@ void main() {
       of: find.text('정답 2회 · 오답 1회 · 전체 3회'),
       matching: find.byType(Container),
     ).first;
-    expect(find.descendant(of: subjectCard, matching: find.text('66.7%')), findsOneWidget);
+    expect(find.descendant(of: subjectCard, matching: find.text('66.7%')), findsNWidgets(2));
     expect(find.text('정답 2회 · 오답 1회 · 전체 3회'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('남은 복습 대상: 0문제'), 200);
     expect(find.byKey(const ValueKey('status_해제')), findsOneWidget);
@@ -307,7 +307,7 @@ void main() {
     await prefs.setString('quiz_results', '[]');
     await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('아직 분석할 객관식 학습 기록이 없습니다.'), findsOneWidget);
+    expect(find.textContaining('평가 기록 없음'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -389,7 +389,7 @@ void main() {
     expect(tester.widget<CircularProgressIndicator>(find.byKey(const ValueKey('overall_accuracy_chart'))).value, 1);
     subject().onChanged!(jsonEncode(['2026-2', 'empty']));
     await tester.pumpAndSettle();
-    expect(find.text('선택한 범위에 학습 기록이 없습니다.'), findsOneWidget);
+    expect(find.text('선택한 범위에 평가 기록이 없습니다.'), findsOneWidget);
     expect(find.byKey(const ValueKey('semester_filter')), findsOneWidget);
     expect(find.byKey(const ValueKey('subject_filter')), findsOneWidget);
     subject().onChanged!('');

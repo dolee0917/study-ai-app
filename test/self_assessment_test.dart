@@ -2,10 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_ai_app/models/self_assessment.dart';
 
 void main() {
-  test('저장 문자열과 파싱이 세 평가값을 왕복한다', () {
+  test('정답과 오답만 저장하고 기존 부분 정답은 오답으로 읽는다', () {
     final values = {
       SelfAssessment.correct: 'correct',
-      SelfAssessment.partial: 'partial',
       SelfAssessment.incorrect: 'incorrect',
     };
     for (final entry in values.entries) {
@@ -13,6 +12,8 @@ void main() {
       expect(SelfAssessment.parse(entry.value), entry.key);
       expect(SelfAssessment.parse(entry.key.storageValue), entry.key);
     }
+    expect(SelfAssessment.parse('partial'), SelfAssessment.incorrect);
+    expect(SelfAssessment.partial.storageValue, 'incorrect');
   });
 
   test('지원하지 않는 입력은 미평가로 처리한다', () {
@@ -24,7 +25,7 @@ void main() {
   test('점수와 완전 정답, 취약 평가 및 표시명을 제공한다', () {
     final expected = {
       SelfAssessment.correct: (1.0, true, false, '정답'),
-      SelfAssessment.partial: (0.5, false, true, '부분 정답'),
+      SelfAssessment.partial: (0.0, false, true, '오답'),
       SelfAssessment.incorrect: (0.0, false, true, '오답'),
     };
     for (final entry in expected.entries) {

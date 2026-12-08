@@ -34,7 +34,7 @@ void main() {
     expect(loaded, hasLength(10));
     expect(loaded.every((item) => item is Map<String, dynamic>), isTrue);
     expect((await StudyStorage.getRecommendedReviewQuestions(
-      semesterCode: '2026-1', subjectId: 'os', limit: 20)), hasLength(9));
+      semesterCode: '2026-1', subjectId: 'os', limit: 20)), hasLength(10));
     await tester.pumpWidget(const MaterialApp(home: StudyNoteScreen(
       fileName: '자료.pdf', summaryText: '요약', originalText: '본문',
       isFromHistory: true, noteId: 'note-id', noteUserId: 'alice',
@@ -56,7 +56,7 @@ void main() {
         await tap(i == 0 ? '오답' : '정답');
       }
       await tap('정답 확인');
-      if (i == 9) await tap('부분 정답 · 0.5점');
+      if (i == 9) await tap('오답 · 0점');
       await tap(i == 9 ? '학습 결과 확인' : '다음 문제');
     }
     final result = (await StudyStorage.loadQuizResults()).single;
@@ -64,7 +64,7 @@ void main() {
     expect(answers, hasLength(10));
     expect(answers.first['isCorrect'], false);
     expect(answers[1]['isCorrect'], true);
-    expect(answers[9]['selfAssessment'], 'partial');
+    expect(answers[9]['selfAssessment'], 'incorrect');
     for (var i = 0; i < 10; i++) {
       expect(answers[i]['questionId'], 'question-$i');
       expect(answers[i]['noteId'], 'note-id');
@@ -72,7 +72,9 @@ void main() {
       expect(answers[i]['subConcept'], '세부 $i');
       expect(answers[i]['difficulty'], 'easy');
     }
-    expect((await StudyStorage.getQuestionAnalysis()).where((q) => q['wrongCount'] == 1), hasLength(1));
+    final weak = (await StudyStorage.getQuestionAnalysis()).where((q) => q['wrongCount'] == 1).toList();
+    expect(weak, hasLength(2));
+    expect(weak.map((q) => q['type']).toSet(), {'multiple_choice', 'short_answer'});
   });
 
   testWidgets('문자열 키를 가진 동적 Map도 퀴즈 경계에서 정규화된다', (tester) async {

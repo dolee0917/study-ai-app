@@ -1,24 +1,25 @@
 enum SelfAssessment {
   correct,
+  // Compatibility for callers holding the old enum; never exposed or saved as partial.
   partial,
   incorrect;
 
   String get storageValue => switch (this) {
         SelfAssessment.correct => 'correct',
-        SelfAssessment.partial => 'partial',
+        SelfAssessment.partial => 'incorrect',
         SelfAssessment.incorrect => 'incorrect',
       };
 
   static SelfAssessment? parse(dynamic value) => switch (value) {
         'correct' => SelfAssessment.correct,
-        'partial' => SelfAssessment.partial,
+        'partial' => SelfAssessment.incorrect,
         'incorrect' => SelfAssessment.incorrect,
         _ => null,
       };
 
   double get score => switch (this) {
         SelfAssessment.correct => 1.0,
-        SelfAssessment.partial => 0.5,
+        SelfAssessment.partial => 0.0,
         SelfAssessment.incorrect => 0.0,
       };
 
@@ -28,7 +29,7 @@ enum SelfAssessment {
 
   String get displayName => switch (this) {
         SelfAssessment.correct => '정답',
-        SelfAssessment.partial => '부분 정답',
+        SelfAssessment.partial => '오답',
         SelfAssessment.incorrect => '오답',
       };
 }

@@ -142,7 +142,7 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                             : SelfAssessment.parse(answer['selfAssessment']);
                         final assessmentColor = switch (assessment) {
                           SelfAssessment.correct => StudiaColors.success,
-                          SelfAssessment.partial => StudiaColors.warning,
+                          SelfAssessment.partial => StudiaColors.error,
                           SelfAssessment.incorrect => StudiaColors.error,
                           null => StudiaColors.textSecondary,
                         };

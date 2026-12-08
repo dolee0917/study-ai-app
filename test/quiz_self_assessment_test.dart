@@ -79,7 +79,8 @@ void main() {
     expect(find.text('해설: 해설 내용'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
     expect(selection(tester), isNull);
-    for (final assessment in SelfAssessment.values) {
+    expect(find.text('부분 정답 · 0.5점'), findsNothing);
+    for (final assessment in [SelfAssessment.correct, SelfAssessment.incorrect]) {
       final tile = find.byWidgetPredicate((widget) =>
           widget is RadioListTile<SelfAssessment> && widget.value == assessment);
       await tester.ensureVisible(tile);
@@ -94,8 +95,8 @@ void main() {
   testWidgets('다음 문제에서 선택을 초기화하며 핵심 요소 없이도 평가한다', (tester) async {
     await open(tester, [shortAnswer, {...shortAnswer, 'keyPoints': <String>[]}]);
     await submit(tester);
-    await tapText(tester, '부분 정답 · 0.5점');
-    expect(selection(tester), SelfAssessment.partial);
+    await tapText(tester, '오답 · 0점');
+    expect(selection(tester), SelfAssessment.incorrect);
     await tapText(tester, '다음 문제');
     expect(find.text('나의 답안을 평가해 주세요.'), findsNothing);
     await submit(tester);
@@ -121,7 +122,7 @@ void main() {
     state.nextQuestion();
     await tester.pump();
     expect(find.text('설명하세요'), findsOneWidget);
-    for (final label in ['부분 정답 · 0.5점', '오답 · 0점', '정답 · 1점']) {
+    for (final label in ['오답 · 0점', '정답 · 1점']) {
       await tapText(tester, label);
       expect(progress(tester), 0.5);
       expect(button(tester, '다음 문제').onPressed, isNotNull);
@@ -160,7 +161,7 @@ void main() {
     await open(tester, [shortAnswer]);
     final dynamic state = tester.state(find.byType(QuizScreen));
     await submit(tester);
-    await tapText(tester, '부분 정답 · 0.5점');
+    await tapText(tester, '오답 · 0점');
     StudyStorage.currentUserId = () => 'bob';
     state.nextQuestion();
     await state.showResult();
@@ -180,17 +181,17 @@ void main() {
     await submit(tester);
     expect(state.answerHistory, hasLength(1));
     await tapText(tester, '정답 · 1점');
-    await tapText(tester, '부분 정답 · 0.5점');
+    await tapText(tester, '오답 · 0점');
     expect(state.answerHistory, hasLength(1));
     expect((state.answerHistory as List).single.containsKey('selfAssessment'), isFalse);
     await tapText(tester, '다음 문제');
     expect(state.answerHistory, hasLength(1));
-    expect(state.answerHistory[0]['selfAssessment'], 'partial');
+    expect(state.answerHistory[0]['selfAssessment'], 'incorrect');
     await tapText(tester, 'A');
     await tapText(tester, '정답 확인');
     await tapText(tester, '다음 문제');
     await submit(tester);
-    await tapText(tester, '부분 정답 · 0.5점');
+    await tapText(tester, '정답 · 1점');
     await tapText(tester, '오답 · 0점');
     expect(state.answerHistory, hasLength(3));
     await tapText(tester, '학습 결과 확인');
@@ -199,7 +200,7 @@ void main() {
     expect(answers, hasLength(3));
     expect(result['correctCount'], 1);
     expect(result['totalQuestions'], 3);
-    expect(answers[0]['selfAssessment'], 'partial');
+    expect(answers[0]['selfAssessment'], 'incorrect');
     expect(answers[0]['isCorrect'], isNull);
     expect(answers[0]['keyPoints'], ['핵심 요소']);
     for (final entry in {'questionId': 'q1', 'noteId': 'n1', 'concept': '개념',

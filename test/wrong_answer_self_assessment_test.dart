@@ -72,8 +72,8 @@ void main() {
     for (final name in ['정답', '미평가', '잘못됨', '객관식 정답', '다른 과목', '다른 학기', '다른 사용자']) {
       expect(find.text(name), findsNothing);
     }
-    expect(find.text('주관식 자기평가: 부분 정답'), findsOneWidget);
-    expect(find.text('주관식 자기평가: 오답'), findsOneWidget);
+    expect(find.text('주관식 자기평가: 부분 정답'), findsNothing);
+    expect(find.text('주관식 자기평가: 오답'), findsNWidgets(2));
     expect(find.text('객관식 자동 채점: 오답'), findsOneWidget);
   });
 
@@ -86,7 +86,8 @@ void main() {
       'questionId': 'other-id', 'correctAnswer': '다른 답'}]);
     await open(tester);
     expect(find.text('같은 문제'), findsOneWidget);
-    expect(find.text('주관식 자기평가: 부분 정답'), findsNWidgets(2));
+    expect(find.text('주관식 자기평가: 부분 정답'), findsNothing);
+    expect(find.text('주관식 자기평가: 오답'), findsNWidgets(3));
     expect(find.text('다른 정답'), findsNWidgets(2));
   });
 

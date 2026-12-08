@@ -341,6 +341,7 @@ class StudyStorage {
       'id': _createResultId(results),
       'fileName': fileName,
       'answers': answers.map((answer) => {...answer,
+        if (answer['type'] == 'short_answer' && answer['selfAssessment'] == 'partial') 'selfAssessment': 'incorrect',
         'keyPoints': normalizeKeyPoints(answer['keyPoints'], type: answer['type'])}).toList(),
       'correctCount': correctCount,
       'totalQuestions': answers.length,
@@ -540,6 +541,80 @@ class StudyStorage {
     };
   }
 
+  // Keep the legacy objective statistics unchanged; this view counts only
+  // evaluated attempts and recognizes exact duplicate stored records.
+  static Future<List<Map<String, dynamic>>> _achievementAttempts() async {
+    final uid = currentUserId();
+    if (uid == null) return [];
+    final quizzes = await loadQuizResults();
+    _checkUser(uid);
+    final retries = await loadQuizRetryResults();
+    _checkUser(uid);
+    final seen = <String>{};
+    final attempts = <Map<String, dynamic>>[];
+    void add(Map<String, dynamic> record, String source, int index,
+        Map<String, dynamic> answer) {
+      final id = record['id']?.toString() ?? '';
+      if (id.isNotEmpty && !seen.add(jsonEncode([source, id, index, record]))) return;
+      final attempt = {...record, ...answer};
+      final type = attempt['type'] ?? (source == 'retry' ? 'multiple_choice' : null);
+      final subject = attempt['subjectId']?.toString().trim() ?? '';
+      final semester = attempt['semesterCode']?.toString().trim() ?? '';
+      if (subject.isEmpty || semester.isEmpty) return;
+      final bool? correct;
+      if (type == 'multiple_choice') {
+        correct = attempt['isCorrect'] is bool ? attempt['isCorrect'] as bool : null;
+      } else if (type == 'short_answer') {
+        correct = SelfAssessment.parse(attempt['selfAssessment'])?.isFullyCorrect;
+      } else {
+        return;
+      }
+      if (correct != null) attempts.add({...attempt, 'type': type, 'isCorrect': correct});
+    }
+    for (final quiz in quizzes) {
+      final answers = quiz['answers'];
+      if (answers is! List) continue;
+      for (var i = 0; i < answers.length; i++) {
+        if (answers[i] is Map) add(quiz, 'quiz', i, Map<String, dynamic>.from(answers[i] as Map));
+      }
+    }
+    for (final retry in retries) {
+      add(retry, 'retry', 0, retry);
+    }
+    return attempts;
+  }
+
+  static Map<String, dynamic> _achievementStats(List<Map<String, dynamic>> attempts) => {
+    ..._stats(attempts),
+    'multipleChoice': _stats(attempts.where((a) => a['type'] == 'multiple_choice').toList()),
+    'shortAnswer': _stats(attempts.where((a) => a['type'] == 'short_answer').toList()),
+  };
+
+  static Future<Map<String, dynamic>> getIntegratedAchievementStats({
+    String? subjectId, String? semesterCode,
+  }) async {
+    final uid = currentUserId();
+    final attempts = await _achievementAttempts();
+    _checkUser(uid);
+    return _achievementStats(attempts.where((a) =>
+      (subjectId == null || a['subjectId'] == subjectId) &&
+      (semesterCode == null || a['semesterCode'] == semesterCode)).toList());
+  }
+
+  static Future<List<Map<String, dynamic>>> getSubjectAchievementStats() async {
+    final uid = currentUserId();
+    final attempts = await _achievementAttempts();
+    _checkUser(uid);
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final attempt in attempts) {
+      groups.putIfAbsent(jsonEncode([attempt['semesterCode'], attempt['subjectId']]), () => []).add(attempt);
+    }
+    return [for (final group in groups.values) {
+      'subjectId': group.first['subjectId'], 'semesterCode': group.first['semesterCode'],
+      ..._achievementStats(group),
+    }];
+  }
+
   static Future<Map<String, dynamic>> getMultipleChoiceStats({
     String? subjectId,
     String? semesterCode,
@@ -600,7 +675,7 @@ class StudyStorage {
     final snapshot = await questionIdentitySnapshot();
     _checkUser(uid);
     for (final a in snapshot.attempts) {
-      if (a['type'] != 'multiple_choice' || a['subjectId'] is! String ||
+      if ((a['type'] != 'multiple_choice' && a['type'] != 'short_answer') || a['subjectId'] is! String ||
           (a['subjectId'] as String).trim().isEmpty || a['semesterCode'] is! String ||
           (a['semesterCode'] as String).trim().isEmpty) {
         continue;
@@ -618,7 +693,13 @@ class StudyStorage {
     if (currentUserId() != uid) throw StateError('로그인 사용자가 변경되었습니다.');
     return groups.entries.map((entry) {
       final g = entry.value;
-      final wrong = g.where((a) => a['isCorrect'] == false).length;
+      bool? outcome(Map<String, dynamic> a) {
+        if (a['type'] == 'short_answer') {
+          return SelfAssessment.parse(a['selfAssessment'])?.isFullyCorrect;
+        }
+        return a['isCorrect'] is bool ? a['isCorrect'] as bool : null;
+      }
+      final wrong = g.where((a) => outcome(a) == false).length;
       final sorted = g.asMap().entries.toList()
         ..sort((a, b) {
           final at = DateTime.tryParse(a.value['createdAt']?.toString() ?? '');
@@ -637,10 +718,10 @@ class StudyStorage {
       var streak = 0;
       var hasWrong = false;
       for (final a in sorted) {
-        if (a.value['isCorrect'] == false) {
+        if (outcome(a.value) == false) {
           hasWrong = true;
           streak = 0;
-        } else if (a.value['isCorrect'] == true && hasWrong) {
+        } else if (outcome(a.value) == true && hasWrong) {
           streak++;
         }
       }
@@ -657,6 +738,7 @@ class StudyStorage {
         ...g.first,
         'identityKey': entry.key,
         'wrongCount': wrong,
+        'assessedCount': g.where((a) => outcome(a) != null).length,
         'consecutiveCorrect': streak,
         'status': status,
       };
@@ -772,23 +854,23 @@ class StudyStorage {
         continue;
       }
       for (final item in questions) {
-        if (item is! Map || item['type'] != 'multiple_choice') continue;
+        if (item is! Map || (item['type'] != 'multiple_choice' && item['type'] != 'short_answer')) continue;
         final question = item['question'];
         if (question is! String || question.trim().isEmpty) continue;
         final historyKey = _key({'semesterCode': semesterCode, 'subjectId': subjectId,
           'fileName': fileName, 'question': question});
-        final options = item['options'];
+        final options = item['type'] == 'short_answer' ? <dynamic>[] : item['options'];
         final answer = item['answer'];
         final correct = answer is String && answer.trim().isNotEmpty
             ? answer
             : item['correctAnswer'];
-        if (options is! List || options.isEmpty ||
+        if (options is! List || correct is! String || correct.trim().isEmpty ||
+            (item['type'] == 'multiple_choice' && (options.isEmpty ||
             options.any((option) => option is! String || option.trim().isEmpty) ||
-            correct is! String || correct.trim().isEmpty ||
-            !options.any((option) => (option as String).trim() == correct.trim())) {
+            !options.any((option) => (option as String).trim() == correct.trim())))) {
           continue;
         }
-        final noteKey = jsonEncode([historyKey, options, correct]);
+        final noteKey = jsonEncode([historyKey, item['type'], options, correct]);
         final origin = jsonEncode([note['id']?.toString() ?? '', index]);
         final normalizedDifficulty = normalizeDifficulty(item['difficulty']);
         if (difficulty != null && difficulty != 'all' && normalizedDifficulty != difficulty) continue;
@@ -799,7 +881,7 @@ class StudyStorage {
           'explanation': item['explanation'] is String ? item['explanation'] : '',
           'keyPoints': normalizeKeyPoints(item['keyPoints'], type: item['type']),
           'difficulty': normalizedDifficulty,
-          'type': 'multiple_choice', 'userId': uid, '_origin': origin,
+          'type': item['type'], 'userId': uid, '_origin': origin,
           'fileName': fileName,
           'semesterCode': semesterCode,
           'subjectId': subjectId,
@@ -821,7 +903,7 @@ class StudyStorage {
       return result.status == IdentityStatus.resolved ? histories[result.key] : null;
     }
     int priority(Map<String, dynamic>? item) {
-      if (item == null) return 0;
+      if (item == null || item['assessedCount'] == 0) return 0;
       if (item['status'] == '해제') return 3;
       if ((item['wrongCount'] as int) > 0) return 1;
       return 2;

@@ -88,7 +88,7 @@ void main() {
     expect(delayed.writes, 0);
   });
 
-  for (final entry in [('정답 · 1점', 'correct'), ('부분 정답 · 0.5점', 'partial'), ('오답 · 0점', 'incorrect')]) {
+  for (final entry in [('정답 · 1점', 'correct'), ('오답 · 0점', 'incorrect')]) {
     testWidgets('${entry.$2} 평가 저장과 메타데이터 복원', (tester) async {
       var completed = 0;
       await open(tester, completed: () => completed++);
@@ -122,7 +122,8 @@ void main() {
     await open(tester);
     await submit(tester);
     await tap(tester, '정답 · 1점');
-    await tap(tester, '부분 정답 · 0.5점');
+    expect(find.text('부분 정답 · 0.5점'), findsNothing);
+    await tap(tester, '오답 · 0점');
     final dynamic state = tester.state(find.byType(WrongAnswerRetryScreen));
     await tester.ensureVisible(find.text('재풀이 완료'));
     await tester.tap(find.text('재풀이 완료'));
@@ -130,12 +131,12 @@ void main() {
     expect(delayed.started!.isCompleted, isTrue);
     expect(tester.widget<ElevatedButton>(find.widgetWithText(ElevatedButton, '저장 중...')).onPressed, isNull);
     final group = tester.widget<RadioGroup<SelfAssessment>>(find.byType(RadioGroup<SelfAssessment>));
-    group.onChanged(SelfAssessment.incorrect);
-    expect(group.groupValue, SelfAssessment.partial);
+    group.onChanged(SelfAssessment.correct);
+    expect(group.groupValue, SelfAssessment.incorrect);
     expect(delayed.writes, 1);
     delayed.gate!.complete();
     await tester.pumpAndSettle();
-    expect((jsonDecode(delayed.raw!) as List).single['selfAssessment'], 'partial');
+    expect((jsonDecode(delayed.raw!) as List).single['selfAssessment'], 'incorrect');
     expect(state.mounted, isTrue);
   });
 

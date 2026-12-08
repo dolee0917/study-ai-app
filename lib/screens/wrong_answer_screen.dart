@@ -115,10 +115,11 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
       final answers = group.value;
       answers.sort((a, b) => (b['createdAt']?.toString() ?? '').compareTo(a['createdAt']?.toString() ?? ''));
       final latest = answers.first;
-      if (latest['type'] == 'multiple_choice' && (streaks[group.key] ?? 0) >= 2) continue;
+      if ((streaks[group.key] ?? 0) >= 2) continue;
       final matching = snapshot.candidates.where((candidate) => snapshot.index.resolve(candidate).key == group.key).toList();
       final status = analysis.where((entry) => entry['identityKey'] == group.key).firstOrNull;
-      wrongAnswers.add({...?matching.firstOrNull, ...latest, if (status != null) 'weakStatus': status['status']});
+      wrongAnswers.add({...?matching.firstOrNull, ...latest, if (status != null) ...{
+        'weakStatus': status['status'], 'consecutiveCorrect': status['consecutiveCorrect']}});
     }
     return wrongAnswers;
   }
@@ -196,8 +197,9 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                         Text(isShortAnswer
                             ? '주관식 자기평가: ${assessment?.displayName ?? '평가 기록 없음'}'
                             : '객관식 자동 채점: 오답',
-                          style: TextStyle(color: isShortAnswer && assessment == SelfAssessment.partial
-                              ? StudiaColors.warning : StudiaColors.error)),
+                          style: const TextStyle(color: StudiaColors.error)),
+                        if (answer['consecutiveCorrect'] != null)
+                          Text('연속 정답 ${answer['consecutiveCorrect']} / 2회'),
                         const SizedBox(height: 8),
                         Text(
                           answer['question']?.toString() ?? '',

@@ -72,6 +72,8 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with 
           final correct = _results.values.where((result) => result).length;
           final total = _results.length;
           final accuracy = correct / total * 100;
+          final objective = _results.entries.where((entry) => questions[entry.key]['type'] != 'short_answer').toList();
+          final subjective = _results.entries.where((entry) => questions[entry.key]['type'] == 'short_answer').toList();
           return Scaffold(
             appBar: AppBar(title: const Text('오늘의 추천 복습 완료!')),
             body: SafeArea(
@@ -86,6 +88,10 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with 
                       Text('정답 수: $correct개', style: const TextStyle(fontSize: 20)),
                       const SizedBox(height: 12),
                       Text('오답 수: ${total - correct}개', style: const TextStyle(fontSize: 20)),
+                      const SizedBox(height: 12),
+                      Text('객관식 자동 채점: 정답 ${objective.where((e) => e.value).length} / ${objective.length}개'),
+                      const SizedBox(height: 8),
+                      Text('주관식 자기평가: 정답 ${subjective.where((e) => e.value).length} / ${subjective.length}개'),
                       const SizedBox(height: 12),
                       Text(
                         '정답률: ${accuracy.toStringAsFixed(1)}%',

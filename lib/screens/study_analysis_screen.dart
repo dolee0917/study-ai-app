@@ -54,9 +54,9 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
   Future<Map<String, dynamic>> _loadStats() async {
     _questionsFuture = StudyStorage.getQuestionAnalysis();
     _questionsFuture.ignore();
-    _subjectsFuture = StudyStorage.getSubjectAccuracyStats();
+    _subjectsFuture = StudyStorage.getSubjectAchievementStats();
     _subjectsFuture.ignore();
-    return StudyStorage.getMultipleChoiceStats(
+    return StudyStorage.getIntegratedAchievementStats(
       semesterCode: _effectiveSemester, subjectId: _effectiveSubject);
   }
 
@@ -78,8 +78,9 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
     final semesters = <String>{};
     try {
       final records = <Map<String, dynamic>>[
-        ...await StudyStorage.getSubjectAccuracyStats(),
+        ...await StudyStorage.getSubjectAchievementStats(),
         ...await StudyStorage.loadQuizResults(),
+        ...await StudyStorage.loadQuizRetryResults(),
       ];
       for (final record in records) {
         final semester = record['semesterCode']?.toString() ?? '';
@@ -196,17 +197,17 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
           final stats = snapshot.data;
           if (stats == null || stats['hasData'] != true) {
             if (_semester != null || _subjectKey != null) {
-              return const StudiaEmpty(message: '선택한 범위에 학습 기록이 없습니다.');
+              return const StudiaEmpty(message: '선택한 범위에 평가 기록이 없습니다.');
             }
             return const StudiaEmpty(message:
-              '아직 분석할 객관식 학습 기록이 없습니다.\n계정 정보가 없는 과거 기록은 분석에서 제외됩니다.');
+              '평가 기록 없음\n계정 정보가 없는 과거 기록은 분석에서 제외됩니다.');
           }
           final accuracy = stats['accuracy'] as double;
           return RefreshIndicator(onRefresh: _refresh, child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
-              _heading('전체 객관식 학습 현황'),
+              _heading('통합 학습 성취도'),
               const SizedBox(height: 12),
               StudiaCard(
                 child: LayoutBuilder(builder: (context, constraints) {
@@ -224,16 +225,20 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
                       Column(mainAxisSize: MainAxisSize.min, children: [
                         FittedBox(child: Text('${accuracy.toStringAsFixed(1)}%',
                           style: const TextStyle(color: _ink, fontSize: 28, fontWeight: FontWeight.w700))),
-                        const Text('객관식 정답률', style: TextStyle(color: StudiaColors.textSecondary, fontSize: 11)),
+                        const Text('통합 성취도', style: TextStyle(color: StudiaColors.textSecondary, fontSize: 11)),
                       ]),
                     ]),
                   );
                   final values = Column(children: [
-                    _statRow('전체 객관식 풀이', stats['totalCount'] as int),
+                    _statRow('전체 평가', stats['totalCount'] as int),
                     const SizedBox(height: 12),
                     _statRow('정답', stats['correctCount'] as int),
                     const SizedBox(height: 12),
                     _statRow('오답', stats['wrongCount'] as int),
+                    const SizedBox(height: 12),
+                    _rateRow('객관식 정답률', stats['multipleChoice'] as Map<String, dynamic>),
+                    const SizedBox(height: 8),
+                    _rateRow('주관식 자기평가 정답률', stats['shortAnswer'] as Map<String, dynamic>),
                   ]);
                   return vertical
                     ? Column(children: [chart, const SizedBox(height: 20), values])
@@ -249,7 +254,7 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
               const SizedBox(height: 12),
               _buildQuestionSummary(),
               const SizedBox(height: 16),
-              const Text('객관식 풀이와 재풀이를 각각 집계합니다. 주관식은 자동 채점하지 않습니다.\n계정 정보가 없는 과거 기록은 보존되지만 분석에서 제외됩니다.',
+              const Text('객관식은 자동 채점, 주관식은 자기평가 결과를 집계합니다. 미평가 답안은 제외됩니다.\n계정 정보가 없는 과거 기록은 보존되지만 분석에서 제외됩니다.',
                 style: TextStyle(color: _accent, fontSize: 12)),
             ],
           ));
@@ -326,6 +331,12 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
     Text('$value회', style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
   ]);
 
+  Widget _rateRow(String label, Map<String, dynamic> stats) => Row(children: [
+    Expanded(child: Text(label, style: const TextStyle(color: _ink))),
+    Text(stats['hasData'] == true ? '${(stats['accuracy'] as double).toStringAsFixed(1)}%' : '평가 기록 없음',
+      style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
+  ]);
+
   Widget _buildSubjectStats() => FutureBuilder<List<Map<String, dynamic>>>(
     future: _subjectsFuture,
     builder: (context, snapshot) {
@@ -368,6 +379,10 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
               TextSpan(text: ' · 오답 ${subject['wrongCount']}회', style: const TextStyle(color: StudiaColors.error)),
               TextSpan(text: ' · 전체 ${subject['totalCount']}회'),
             ])),
+            const SizedBox(height: 10),
+            _rateRow('객관식 정답률', subject['multipleChoice'] as Map<String, dynamic>),
+            const SizedBox(height: 6),
+            _rateRow('주관식 자기평가 정답률', subject['shortAnswer'] as Map<String, dynamic>),
           ]),
         );
       }).toList());

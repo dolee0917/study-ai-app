@@ -39,7 +39,7 @@ void main() {
     expect(find.text('혼합.pdf'), findsOneWidget);
     expect(find.text('객관식 정답: 1 / 1'), findsOneWidget);
     expect(find.text('전체 문제: 2문제'), findsOneWidget);
-    expect(find.text('주관식 자기평가: 정답 0 · 부분 정답 1 · 오답 0'), findsOneWidget);
+    expect(find.text('주관식 자기평가: 정답 0 · 오답 1'), findsOneWidget);
     expect(find.text('다른 과목.pdf'), findsNothing);
     expect(find.text('다른 사용자.pdf'), findsNothing);
     await tester.scrollUntilVisible(find.text('과거.pdf'), 200);

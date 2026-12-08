@@ -46,7 +46,9 @@ void main() {
     final raw = prefs.getString('quiz_results')!;
     final json = jsonDecode(raw) as List;
     final first = json.singleWhere((r) => r['fileName'] == 'first');
-    expect(first['answers'], answers);
+    final expectedAnswers = [for (final answer in answers) {...answer,
+      if (answer['selfAssessment'] == 'partial') 'selfAssessment': 'incorrect'}];
+    expect(first['answers'], expectedAnswers);
     expect(first['correctCount'], 1);
     expect(first['totalQuestions'], 5);
     expect(first['subjectId'], 'math');
@@ -60,15 +62,15 @@ void main() {
     installStudyTestAuth();
     final loaded = await StudyStorage.loadQuizResults();
     final restored = loaded.singleWhere((r) => r['fileName'] == 'first');
-    expect(restored['answers'], answers);
+    expect(restored['answers'], expectedAnswers);
     for (final key in ['correctCount', 'totalQuestions', 'subjectId', 'semesterCode', 'userId']) {
       expect(restored[key], first[key]);
     }
     final restoredAnswers = restored['answers'] as List;
     expect(restoredAnswers.take(3).map((a) => SelfAssessment.parse(a['selfAssessment'])),
-        [SelfAssessment.correct, SelfAssessment.partial, SelfAssessment.incorrect]);
+        [SelfAssessment.correct, SelfAssessment.incorrect, SelfAssessment.incorrect]);
     expect(restoredAnswers.take(3).map((a) => SelfAssessment.parse(a['selfAssessment'])!.score),
-        [1.0, 0.5, 0.0]);
+        [1.0, 0.0, 0.0]);
     expect((loaded.singleWhere((r) => r['fileName'] == 'second')['answers'] as List)
         .single['selfAssessment'], 'incorrect');
   });

@@ -129,14 +129,14 @@ void main() {
       note('other-semester', [question('other')], semester: '2026-2'),
     ]);
     final result = await recommend();
-    expect(result.map((q) => q['question']).toSet(), {'valid', 'legacy'});
-    expect(result.length, 2);
+    expect(result.map((q) => q['question']).toSet(), {'valid', 'legacy', 'short'});
+    expect(result.length, 3);
     for (final q in result) {
       expect(q['correctAnswer'], 'A');
       expect(q['fileName'], 'book.pdf');
       expect(q['semesterCode'], '2026-1');
       expect(q['subjectId'], 'math');
-      expect(q['explanation'], '설명');
+      expect(q['explanation'], q['type'] == 'short_answer' ? '' : '설명');
     }
     final notes = await StudyStorage.loadNotes();
     expect((notes.first['questions'] as List).first,

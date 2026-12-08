@@ -50,7 +50,7 @@ void main() {
 
   testWidgets('주관식 평가 상태와 기존 답안 및 해설을 표시한다', (tester) async {
     for (final entry in <(Object?, String, Color)>[
-      ('correct', '정답', StudiaColors.success), ('partial', '부분 정답', StudiaColors.warning),
+      ('correct', '정답', StudiaColors.success), ('partial', '오답', StudiaColors.error),
       ('incorrect', '오답', StudiaColors.error), (null, '평가 기록 없음', StudiaColors.textSecondary),
       ('unknown', '평가 기록 없음', StudiaColors.textSecondary), (42, '평가 기록 없음', StudiaColors.textSecondary),
       (true, '평가 기록 없음', StudiaColors.textSecondary), (['correct'], '평가 기록 없음', StudiaColors.textSecondary),

@@ -342,7 +342,6 @@ void initState() {
     final assessed = shortAnswers.map((a) => SelfAssessment.parse(a['selfAssessment'])).whereType<SelfAssessment>().toList();
     final assessmentText = assessed.isEmpty ? '평가 기록 없음' :
         ['정답 ${assessed.where((a) => a == SelfAssessment.correct).length}',
-         '부분 정답 ${assessed.where((a) => a == SelfAssessment.partial).length}',
          '오답 ${assessed.where((a) => a == SelfAssessment.incorrect).length}',
          if (assessed.length < shortAnswers.length) '미평가 ${shortAnswers.length - assessed.length}'].join(' · ');
     return Material(

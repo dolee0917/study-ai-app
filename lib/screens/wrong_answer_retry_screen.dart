@@ -64,6 +64,7 @@ class _WrongAnswerRetryScreenState
         correctAnswer: widget.question['correctAnswer']?.toString() ?? '',
         isCorrect: null,
         selfAssessment: assessment,
+        reviewType: widget.isRecommendedReview ? 'recommended_review' : 'wrong_answer_retry',
         subjectId: widget.question['subjectId']?.toString(),
         semesterCode: widget.question['semesterCode']?.toString(),
         fileName: widget.question['fileName']?.toString(),
@@ -73,6 +74,7 @@ class _WrongAnswerRetryScreenState
       );
       if (!mounted || !sessionValid) return;
       setState(() => _shortSaved = true);
+      widget.onAnswerSaved?.call(assessment.isFullyCorrect);
       if (widget.onCompleted != null) {
         widget.onCompleted!();
       } else {
@@ -94,7 +96,7 @@ class _WrongAnswerRetryScreenState
     return PopScope(
       canPop: !isSaving,
       child: Scaffold(
-        appBar: AppBar(title: const Text('오답 다시 풀기'), centerTitle: true),
+        appBar: AppBar(title: Text(widget.isRecommendedReview ? '추천 복습' : '오답 다시 풀기'), centerTitle: true),
         body: SafeArea(child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -135,7 +137,7 @@ class _WrongAnswerRetryScreenState
                   if (!sessionValid || isSaving || _shortSaved) return;
                   setState(() => _assessment = value);
                 },
-                child: Column(children: SelfAssessment.values.map((assessment) {
+                child: Column(children: [SelfAssessment.correct, SelfAssessment.incorrect].map((assessment) {
                   final score = assessment.score;
                   return RadioListTile<SelfAssessment>(
                     value: assessment, enabled: !isSaving && !_shortSaved,
@@ -147,7 +149,8 @@ class _WrongAnswerRetryScreenState
               const SizedBox(height: 16),
               SizedBox(width: double.infinity, child: ElevatedButton(
                 onPressed: _assessment == null || isSaving || _shortSaved ? null : _saveShortAnswer,
-                child: Text(isSaving ? '저장 중...' : '재풀이 완료'))),
+                child: Text(isSaving ? '저장 중...' : widget.isRecommendedReview
+                  ? (widget.currentNumber == widget.totalCount ? '결과 확인' : '다음 문제') : '재풀이 완료'))),
             ],
           ]),
         )),

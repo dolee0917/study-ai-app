@@ -45,7 +45,8 @@ void main() {
     final b = snapshot.attempts.singleWhere((r) => r['questionId'] == 'b');
     expect(snapshot.index.resolve(a).status, IdentityStatus.resolved);
     expect(snapshot.index.resolve(a).key, isNot(snapshot.index.resolve(b).key));
-    expect(SelfAssessment.parse(a['selfAssessment']), SelfAssessment.partial);
+    expect(a['selfAssessment'], 'incorrect');
+    expect(SelfAssessment.parse(a['selfAssessment']), SelfAssessment.incorrect);
     expect(SelfAssessment.parse(b['selfAssessment']), SelfAssessment.incorrect);
     expect(a['isCorrect'], isNull);
     expect((await StudyStorage.getMultipleChoiceStats())['totalCount'], 0);

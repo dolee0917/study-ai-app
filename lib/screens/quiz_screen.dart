@@ -32,10 +32,11 @@ class QuizResultSummary {
         multipleCorrect = answers.where((a) => a['type'] == 'multiple_choice' && a['isCorrect'] == true).length,
         shortTotal = answers.where((a) => a['type'] == 'short_answer').length,
         shortCorrect = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'correct').length,
-        shortPartial = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'partial').length,
-        shortIncorrect = answers.where((a) => a['type'] == 'short_answer' && a['selfAssessment'] == 'incorrect').length;
-  final int multipleTotal, multipleCorrect, shortTotal, shortCorrect, shortPartial, shortIncorrect;
+        shortIncorrect = answers.where((a) => a['type'] == 'short_answer' && SelfAssessment.parse(a['selfAssessment']) == SelfAssessment.incorrect).length;
+  final int multipleTotal, multipleCorrect, shortTotal, shortCorrect, shortIncorrect;
   double get multipleAccuracy => multipleTotal == 0 ? 0 : multipleCorrect * 100 / multipleTotal;
+  int get shortAssessed => shortCorrect + shortIncorrect;
+  int get shortUnassessed => shortTotal - shortAssessed;
 }
 
 class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
@@ -268,10 +269,10 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
             Card(color: Colors.white, child: Padding(
               padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('주관식 · 사용자 자기평가 기준', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0B1F3B))),
-                Text('완전 정답 ${summary.shortCorrect} / ${summary.shortTotal}문제'),
+                Text('완전 정답 ${summary.shortCorrect} / ${summary.shortAssessed}문제'),
                 Text('정답 ${summary.shortCorrect}개', style: const TextStyle(color: StudiaColors.success)),
-                Text('부분 정답 ${summary.shortPartial}개', style: const TextStyle(color: StudiaColors.warning)),
                 Text('오답 ${summary.shortIncorrect}개', style: const TextStyle(color: StudiaColors.error)),
+                if (summary.shortUnassessed > 0) Text('평가 기록 없음 ${summary.shortUnassessed}개'),
               ]))),
           ])),
         actions: [
@@ -486,11 +487,11 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                       setState(() => selectedSelfAssessment = value);
                     },
                     child: Column(
-                      children: SelfAssessment.values.map((assessment) {
+                      children: [SelfAssessment.correct, SelfAssessment.incorrect].map((assessment) {
                         final selected = selectedSelfAssessment == assessment;
                         final description = switch (assessment) {
                           SelfAssessment.correct => '핵심 내용을 정확하게 설명했어요.',
-                          SelfAssessment.partial => '일부 핵심 내용이 부족해요.',
+                          SelfAssessment.partial => '핵심 내용을 틀렸거나 설명하지 못했어요.',
                           SelfAssessment.incorrect => '핵심 내용을 틀렸거나 설명하지 못했어요.',
                         };
                         final score = assessment.score;
