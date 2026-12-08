@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../theme/studia_theme.dart';
 
-const archNavy = Color(0xFF0B1F3B), archBlue = Color(0xFF2563EB), archBg = Color(0xFFF9FAFB), archBorder = Color(0xFFE2E8F0);
+const archNavy = StudiaColors.primary, archBlue = StudiaColors.accent, archBg = StudiaColors.background, archBorder = StudiaColors.border;
 const archTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: archNavy);
 final archButton = FilledButton.styleFrom(backgroundColor: archNavy, foregroundColor: Colors.white,
   minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),

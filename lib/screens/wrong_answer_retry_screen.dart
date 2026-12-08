@@ -2,6 +2,7 @@ import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
+import '../theme/studia_theme.dart';
 
 class WrongAnswerRetryScreen extends StatefulWidget {
   final Map<String, dynamic> question;
@@ -98,7 +99,7 @@ class _WrongAnswerRetryScreenState
           padding: const EdgeInsets.all(24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('다시 도전해보세요!', style: TextStyle(fontSize: 22,
-              fontWeight: FontWeight.bold, color: Color(0xFF6F63B5))),
+              fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
             const SizedBox(height: 24),
             Text(question['question']?.toString() ?? '', style: const TextStyle(fontSize: 18,
               fontWeight: FontWeight.w600)),
@@ -138,7 +139,7 @@ class _WrongAnswerRetryScreenState
                   final score = assessment.score;
                   return RadioListTile<SelfAssessment>(
                     value: assessment, enabled: !isSaving && !_shortSaved,
-                    activeColor: const Color(0xFF6759BC),
+                    activeColor: const Color(0xFF2563EB),
                     title: Text('${assessment.displayName} · ${score % 1 == 0 ? score.toInt() : score}점'),
                   );
                 }).toList())),
@@ -237,7 +238,7 @@ class _WrongAnswerRetryScreenState
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF6F63B5),
+                  color: Color(0xFF2563EB),
                 ),
               ),
 
@@ -250,8 +251,8 @@ class _WrongAnswerRetryScreenState
                     ? ((currentNumber - 1 + (isAnswered ? 1 : 0)) / totalCount)
                         .clamp(0.0, 1.0)
                     : 0.0,
-                color: const Color(0xFF9185E8),
-                backgroundColor: const Color(0xFFEAE6FA),
+                color: const Color(0xFF2563EB),
+                backgroundColor: const Color(0xFFEAF2FF),
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -311,8 +312,8 @@ class _WrongAnswerRetryScreenState
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                     color: isCorrect
-                        ? Colors.green
-                        : Colors.redAccent,
+                        ? StudiaColors.success
+                        : StudiaColors.error,
                   ),
                 ),
 
@@ -331,7 +332,7 @@ class _WrongAnswerRetryScreenState
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF3F0FF),
+                      color: const Color(0xFFEAF2FF),
                       borderRadius:
                           BorderRadius.circular(12),
                     ),
@@ -343,7 +344,7 @@ class _WrongAnswerRetryScreenState
                           'AI 문제 해설',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF6F63B5),
+                            color: Color(0xFF2563EB),
                           ),
                         ),
                         const SizedBox(height: 8),

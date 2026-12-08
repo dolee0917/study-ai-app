@@ -1,6 +1,9 @@
 import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../services/study_storage.dart';
+import '../models/self_assessment.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 import 'study_note_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -8,7 +11,10 @@ import 'wrong_answer_screen.dart';
 import 'quiz_history_detail_screen.dart';
 
 class StudyHistoryScreen extends StatefulWidget {
-  const StudyHistoryScreen({super.key, this.initialYear, this.initialSemester, this.initialSubjectId});
+  const StudyHistoryScreen({super.key, this.initialYear, this.initialSemester, this.initialSubjectId, this.embedded = false, this.refreshRevision = 0, this.onDataChanged});
+  final bool embedded;
+  final int refreshRevision;
+  final VoidCallback? onDataChanged;
   final int? initialYear;
   final String? initialSemester;
   final String? initialSubjectId;
@@ -66,6 +72,12 @@ void initState() {
 }
 
 
+  @override
+  void didUpdateWidget(covariant StudyHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) { _refreshNotes(); _refreshQuizResults(); }
+  }
+
   void _refreshNotes() {
     _notesFuture = StudyStorage.loadNotes();
   }
@@ -81,10 +93,11 @@ void initState() {
       _refreshQuizResults();
     });
 
-    await Future.wait([
-      _notesFuture,
-      _quizResultsFuture,
-    ]);
+    try {
+      await Future.wait([_notesFuture, _quizResultsFuture]);
+    } catch (_) {
+      // The builders display the error and offer retry.
+    }
   }
 
   Future<void> _openNote(Map<String, dynamic> note) async {
@@ -108,25 +121,14 @@ void initState() {
     if (!sessionValid) return;
 
     await _refreshAllRecords();
+    if (sessionValid) widget.onDataChanged?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     if (!sessionValid) return sessionExpired();
-    return Scaffold(
-      appBar: AppBar(
-      title: const Text('학습 기록'),
-      centerTitle: true,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.refresh),
-          tooltip: '학습 기록 새로고침',
-          onPressed: _refreshAllRecords,
-        ),
-      ],
-    ),
-      body: Column(
-        children: [
+    final filters = <Widget>[
+          if (!widget.embedded) ...[
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -266,178 +268,108 @@ void initState() {
           ),
           const SizedBox(height: 12),
 
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                '복습 문제 풀이 기록',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 180,
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _quizResultsFuture,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
+          ],
+        ];
+    final content = _records(filters);
+    if (widget.embedded) return content;
+    return Scaffold(
+      appBar: AppBar(title: const Text('학습 기록'), actions: [
+        IconButton(icon: const Icon(Icons.refresh), tooltip: '학습 기록 새로고침', onPressed: _refreshAllRecords),
+      ]),
+      body: SafeArea(child: content),
+    );
+  }
 
-                if (snapshot.hasError) {
-                  return const Center(child: Text('풀이 기록을 불러오지 못했습니다.'));
-                }
+  Widget _records(List<Widget> filters) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _quizResultsFuture,
+    builder: (context, results) => FutureBuilder<List<Map<String, dynamic>>>(
+      future: _notesFuture,
+      builder: (context, notes) {
+        bool inScope(Map<String, dynamic> item) =>
+            item['userId'] == sessionUid &&
+            (selectedSubjectId == null || (item['semesterCode'] == selectedSemesterCode && item['subjectId'] == selectedSubjectId));
+        final records = <({Map<String, dynamic> data, bool quiz})>[
+          ...?results.data?.where(inScope).map((item) => (data: item, quiz: true)),
+          ...?notes.data?.where(inScope).map((item) => (data: item, quiz: false)),
+        ]..sort((a, b) => (b.data['createdAt']?.toString() ?? '').compareTo(a.data['createdAt']?.toString() ?? ''));
+        return RefreshIndicator(
+          onRefresh: _refreshAllRecords,
+          child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+            ...filters,
+            Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+              if (results.hasError || notes.hasError)
+                StudiaError(message: '학습 기록을 불러오지 못했습니다.', onRetry: _refreshAllRecords)
+              else if (!results.hasData || !notes.hasData)
+                const StudiaLoading()
+              else if (records.isEmpty)
+                const Padding(padding: EdgeInsets.only(top: 40), child: StudiaEmpty(message: '저장된 학습 기록이 없습니다.'))
+              else for (final record in records)
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: record.quiz ? _quizCard(record.data) : _noteCard(record.data)),
+            ])),
+          ]),
+        );
+      },
+    ),
+  );
 
-                if (selectedSubjectId == null) {
-                  return const Center(child: Text('과목을 선택해주세요.'));
-                }
+  String _date(dynamic value) {
+    final date = value?.toString() ?? '';
+    return date.length >= 10 ? date.substring(0, 10) : (date.isEmpty ? '날짜 정보 없음' : date);
+  }
 
-                final results = (snapshot.data ?? <Map<String, dynamic>>[])
-                    .where((result) =>
-                        result['subjectId'] == selectedSubjectId &&
-                        result['semesterCode'] == selectedSemesterCode)
-                    .toList();
+  Widget _noteCard(Map<String, dynamic> note) => Material(
+    color: Colors.transparent,
+    child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _openNote(note),
+      child: StudiaCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${_date(note['createdAt'])} · 학습 노트', style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
+        const SizedBox(height: 6),
+        Text(note['fileName']?.toString() ?? '강의자료', maxLines: 2, overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 12),
+        const Text('상세 내용 보기', style: TextStyle(color: StudiaColors.accent, fontSize: 14)),
+      ])),
+    ),
+  );
 
-                if (results.isEmpty) {
-                  return const Center(child: Text('해당 과목의 풀이 기록이 없습니다.'));
-                }
-
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: results.length,
-                  itemBuilder: (context, index) {
-                    final result = results[index];
-                    final fileName = result['fileName']?.toString() ?? '복습 문제';
-                    final correctCount = result['correctCount'] ?? 0;
-                    final totalQuestions = result['totalQuestions'] ?? 0;
-                    final createdAt = result['createdAt']?.toString() ?? '';
-                    final date = createdAt.length >= 10
-                        ? createdAt.substring(0, 10)
-                        : createdAt;
-
-                    return Card(
-                      child: ListTile(
-                        onTap: () {
-                          if (!sessionValid) return;
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => QuizHistoryDetailScreen(
-                                result: result,
-                              ),
-                            ),
-                          );
-                        },
-                        leading: const Icon(Icons.assignment_turned_in_outlined),
-                        title: Text(
-                          fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '객관식 정답: $correctCount개 / 전체: $totalQuestions문제\n'
-                          '풀이 날짜: $date',
-                        ),
-                        isThreeLine: true,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ),
+  Widget _quizCard(Map<String, dynamic> result) {
+    final answers = result['answers'];
+    final total = result['totalQuestions'];
+    // Only count question types when the saved answer list is complete.
+    final complete = answers is List && total is int && answers.length == total &&
+        answers.every((a) => a is Map && (a['type'] == 'multiple_choice' || a['type'] == 'short_answer'));
+    final choiceCount = complete ? (answers).where((a) => a['type'] == 'multiple_choice').length : null;
+    final shortAnswers = answers is List ? answers.whereType<Map>().where((a) => a['type'] == 'short_answer').toList() : <Map>[];
+    final assessed = shortAnswers.map((a) => SelfAssessment.parse(a['selfAssessment'])).whereType<SelfAssessment>().toList();
+    final assessmentText = assessed.isEmpty ? '평가 기록 없음' :
+        ['정답 ${assessed.where((a) => a == SelfAssessment.correct).length}',
+         '부분 정답 ${assessed.where((a) => a == SelfAssessment.partial).length}',
+         '오답 ${assessed.where((a) => a == SelfAssessment.incorrect).length}',
+         if (assessed.length < shortAnswers.length) '미평가 ${shortAnswers.length - assessed.length}'].join(' · ');
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(borderRadius: BorderRadius.circular(16),
+        onTap: () async {
+          if (!sessionValid) return;
+          await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => QuizHistoryDetailScreen(result: result)));
+          if (sessionValid) {
+            await _refreshAllRecords();
+            if (sessionValid) widget.onDataChanged?.call();
+          }
+        },
+        child: StudiaCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_date(result['createdAt'])} · 복습 문제', style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
+          const SizedBox(height: 6),
+          Text(result['fileName']?.toString() ?? '복습 문제', maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
-
-
-          Expanded(
-            child: FutureBuilder<List<Map<String, dynamic>>>(
-              future: _notesFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
-
-          if (snapshot.hasError) {
-            return Center(
-              child: Text(
-                '학습 기록을 불러오지 못했습니다.\n${snapshot.error}',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-          
-          final allNotes = snapshot.data ?? <Map<String, dynamic>>[];
-
-          final notes = allNotes.where((note) {
-            return note['semesterCode'] == selectedSemesterCode &&
-                note['subjectId'] == selectedSubjectId;
-          }).toList();
-
-          if (selectedSubjectId == null) {
-            return const Center(
-              child: Text(
-                '학습 기록을 확인할 과목을 선택해주세요.',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-
-          if (notes.isEmpty) {
-
-            return const Center(
-              child: Text(
-                '저장된 학습 노트가 없습니다.\n'
-                '강의자료를 업로드하고 AI 학습 노트를 저장해주세요.',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-
-          return ListView.builder(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            itemCount: notes.length,
-            itemBuilder: (context, index) {
-              final note = notes[index];
-              final fileName =
-                  note['fileName']?.toString() ?? '강의자료';
-
-              final date =
-                  note['createdAt']?.toString() ?? '';
-
-              final displayDate = date.length >= 10
-                  ? date.substring(0, 10)
-                  : date;
-
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.menu_book,
-                    color: Color(0xFF9185E8),
-                  ),
-                  title: Text(
-                    fileName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text('저장 날짜: $displayDate'),
-                  trailing:
-                      const Icon(Icons.chevron_right),
-                  onTap: () => _openNote(note),
-                ),
-              );
-            },
-          );
-              },
-            ),
-          ),
-        ],
-      
+          if (result['correctCount'] != null)
+            Text('객관식 정답: ${result['correctCount']}${choiceCount == null ? '개' : ' / $choiceCount'}',
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: StudiaColors.accent)),
+          if (total != null) Text('전체 문제: $total문제'),
+          Text('주관식 자기평가: $assessmentText'),
+          const SizedBox(height: 12),
+          const Text('상세 결과 보기', style: TextStyle(fontSize: 14, color: StudiaColors.accent)),
+        ])),
       ),
     );
   }

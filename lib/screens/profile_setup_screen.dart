@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   const ProfileSetupScreen({super.key, this.editUserId, this.initialProfile});
@@ -126,10 +128,9 @@ Future<void> saveProfile() async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F7FF),
+      backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(
-        title: Text(widget.editUserId == null ? '학습 프로필 설정' : '프로필 수정'),
-        backgroundColor: const Color(0xFFF8F7FF),
+        title: Text(widget.editUserId == null ? '프로필 등록' : '프로필 수정'),
       ),
       body: SafeArea(
         child: Center(
@@ -141,7 +142,7 @@ Future<void> saveProfile() async {
                 const Icon(
                   Icons.school_rounded,
                   size: 64,
-                  color: Color(0xFF9185E8),
+                  color: Color(0xFF2563EB),
                 ),
 
                 const SizedBox(height: 16),
@@ -158,15 +159,18 @@ Future<void> saveProfile() async {
                 const SizedBox(height: 8),
 
                 const Text(
-                  '나에게 맞는 학습 환경을 설정할 수 있어요.',
+                  '나의 학습 환경을 설정해 주세요.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.grey),
                 ),
 
                 const SizedBox(height: 32),
+                const Text('이름, 학교, 전공은 필수 입력 항목입니다.', style: TextStyle(color: StudiaColors.textSecondary, fontSize: 13)),
+                const SizedBox(height: 16),
 
                 TextField(
                   controller: nameController,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: '이름 또는 닉네임',
                     border: OutlineInputBorder(),
@@ -177,6 +181,7 @@ Future<void> saveProfile() async {
 
                 TextField(
                   controller: schoolController,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: '학교',
                     border: OutlineInputBorder(),
@@ -187,6 +192,7 @@ Future<void> saveProfile() async {
 
                 TextField(
                   controller: majorController,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
                     labelText: '전공(학과)',
                     border: OutlineInputBorder(),
@@ -265,14 +271,10 @@ Future<void> saveProfile() async {
                 const SizedBox(height: 28),
 
                 SizedBox(
-                  height: 52,
                   child: ElevatedButton(
                     onPressed: isSaving ? null : saveProfile,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF9185E8),
-                      foregroundColor: Colors.white,
-                    ),
-                    child: Text(
+                    style: StudiaButtonStyles.primary,
+                    child: isSaving ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(
                       widget.editUserId == null ? '학습 시작하기' : '저장하기',
                       style: const TextStyle(fontSize: 17),
                     ),

@@ -10,6 +10,25 @@ HomeExam exam(String id, DateTime? date, {String? subject = 'math'}) => HomeExam
 );
 
 void main() {
+  testWidgets('추천 버튼은 실제 문제 수에 따라 활성화되고 선택한 시험을 전달한다', (tester) async {
+    HomeExam? selected;
+    int? selectedCount;
+    final today = exam('today', DateTime.now());
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ExamStatusCard(
+      uid: 'user', exams: Stream.value([today]),
+      subjectLoader: (_, _) async => '운영체제',
+      statsLoader: (_, _) async => {'remainingWeakCount': 3, 'resolutionRate': 25.0},
+      countLoader: (_, _) async => 4,
+      onStartReview: (exam, count) async { selected = exam; selectedCount = count; },
+    ))));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('추천 복습 시작하기'));
+    await tester.pump();
+    expect(selected?.id, 'today');
+    expect(selectedCount, 4);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('추천 가능한 문제가 없을 때 실제 0문제를 표시한다', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ExamStatusCard(
       uid: 'user', exams: Stream.value([exam('zero', DateTime.now())]),
@@ -20,6 +39,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('오늘의 추천 복습: 0문제'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '추천 복습 시작하기')).onPressed, isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -62,8 +82,10 @@ void main() {
     await tester.pump();
     expect(find.text('시험 one'), findsOneWidget);
     expect(find.text('과목: 수학'), findsOneWidget);
-    expect(find.textContaining('남은 취약 문제: 2개'), findsOneWidget);
-    expect(find.textContaining('취약 문제 해소율: 50.0%'), findsOneWidget);
+    expect(find.text('2개'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
+    expect(find.text('남은 취약 문제'), findsOneWidget);
+    expect(find.text('취약 문제 해소율'), findsOneWidget);
     expect(find.text('오늘의 추천 복습: 6문제'), findsOneWidget);
     expect(find.textContaining('D-Day'), findsOneWidget);
     stream.add([exam('one', today)]);
@@ -73,7 +95,7 @@ void main() {
     key.currentState!.refresh();
     await tester.pump();
     await tester.pump();
-    expect(find.textContaining('남은 취약 문제: 1개'), findsOneWidget);
+    expect(find.text('1개'), findsOneWidget);
     stream.add([exam('two', today)]);
     await tester.pump();
     await tester.pump();

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -14,11 +16,23 @@ class _SignupScreenState extends State<SignupScreen> {
   final confirmPasswordController = TextEditingController();
 
   bool isLoading = false;
+  bool obscurePassword = true;
+  bool obscureConfirm = true;
+  String? emailError;
+  String? passwordError;
+  String? confirmError;
 
   Future<void> signUp() async {
+    if (isLoading) return;
     final email = emailController.text.trim();
     final password = passwordController.text;
     final confirmPassword = confirmPasswordController.text;
+
+    setState(() {
+      emailError = email.isEmpty ? '이메일을 입력해주세요.' : null;
+      passwordError = password.isEmpty ? '비밀번호를 입력해주세요.' : null;
+      confirmError = password != confirmPassword ? '비밀번호가 일치하지 않습니다.' : null;
+    });
 
     if (email.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -55,6 +69,12 @@ class _SignupScreenState extends State<SignupScreen> {
 
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
+
+      setState(() {
+        if (e.code == 'email-already-in-use') emailError = '이미 가입된 이메일입니다.';
+        if (e.code == 'invalid-email') emailError = '이메일 형식이 올바르지 않습니다.';
+        if (e.code == 'weak-password') passwordError = '비밀번호가 너무 약합니다.';
+      });
 
       String message;
 
@@ -99,22 +119,22 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('회원가입')),
-      backgroundColor: const Color(0xFFF8F7FF),
-      body: Center(
+      backgroundColor: const Color(0xFFF9FAFB),
+      body: SafeArea(child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
+          padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Icon(
                 Icons.person_add_alt_1_rounded,
                 size: 65,
-                color: Color(0xFF9185E8),
+                color: Color(0xFF2563EB),
               ),
               const SizedBox(height: 24),
 
               const Text(
-                'Study AI 회원가입',
+                'Studia 시작하기',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 25,
@@ -122,14 +142,19 @@ class _SignupScreenState extends State<SignupScreen> {
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 8),
+              const Text('새로운 학습을 시작해 보세요.', textAlign: TextAlign.center, style: TextStyle(color: StudiaColors.textSecondary, fontSize: 14)),
+              const SizedBox(height: 24),
 
               TextField(
                 controller: emailController,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
+                textInputAction: TextInputAction.next,
+                autocorrect: false,
+                decoration: InputDecoration(
                   labelText: '이메일',
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.email_outlined),
+                  errorText: emailError,
                 ),
               ),
 
@@ -137,10 +162,15 @@ class _SignupScreenState extends State<SignupScreen> {
 
               TextField(
                 controller: passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: obscurePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.next,
+                decoration: InputDecoration(
                   labelText: '비밀번호 (6자 이상)',
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  errorText: passwordError,
+                  suffixIcon: IconButton(tooltip: obscurePassword ? '비밀번호 표시' : '비밀번호 숨기기', onPressed: () => setState(() => obscurePassword = !obscurePassword), icon: Icon(obscurePassword ? Icons.visibility_off : Icons.visibility)),
                 ),
               ),
 
@@ -148,37 +178,39 @@ class _SignupScreenState extends State<SignupScreen> {
 
               TextField(
                 controller: confirmPasswordController,
-                obscureText: true,
-                decoration: const InputDecoration(
+                obscureText: obscureConfirm,
+                autocorrect: false,
+                enableSuggestions: false,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) { if (!isLoading) signUp(); },
+                decoration: InputDecoration(
                   labelText: '비밀번호 확인',
-                  border: OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  errorText: confirmError,
+                  suffixIcon: IconButton(tooltip: obscureConfirm ? '비밀번호 확인 표시' : '비밀번호 확인 숨기기', onPressed: () => setState(() => obscureConfirm = !obscureConfirm), icon: Icon(obscureConfirm ? Icons.visibility_off : Icons.visibility)),
                 ),
               ),
 
               const SizedBox(height: 28),
 
               SizedBox(
-                height: 52,
                 child: ElevatedButton(
                   onPressed: isLoading ? null : signUp,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF9185E8),
-                    foregroundColor: Colors.white,
-                  ),
+                  style: StudiaButtonStyles.primary,
                   child: isLoading
-                      ? const CircularProgressIndicator(
-                          color: Colors.white,
-                        )
+                      ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Text(
                           '회원가입',
                           style: TextStyle(fontSize: 17),
                         ),
                 ),
               ),
+              const SizedBox(height: 12),
+              TextButton(onPressed: isLoading ? null : () => Navigator.of(context).pop(), child: const Text('로그인으로 돌아가기')),
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

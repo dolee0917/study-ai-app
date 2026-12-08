@@ -127,6 +127,21 @@ void main() {
     expect(find.text('정답 수: 1개'), findsOneWidget);
   });
 
+  testWidgets('추천 복습 완료 화면은 작은 높이와 확대 글자에서 스크롤한다', (tester) async {
+    await startReview(tester, 1);
+    await answer(tester, true, last: true);
+    tester.view.physicalSize = const Size(320, 360);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('돌아가기'));
+    expect(find.text('정답률: 100.0%'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('동일 문제의 중복 결과는 집계되지 않는다', (tester) async {
     await startReview(tester, 1);
     await tester.tap(find.text('A'));

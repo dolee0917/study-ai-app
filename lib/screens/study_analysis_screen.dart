@@ -5,6 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../services/study_storage.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 class StudyAnalysisScreen extends StatefulWidget {
   const StudyAnalysisScreen({super.key, this.registeredSubjectsLoader});
@@ -17,10 +19,10 @@ class StudyAnalysisScreen extends StatefulWidget {
 }
 
 class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
-  static const _lavender = Color(0xFF8576D8);
-  static const _ink = Color(0xFF242B50);
-  static const _accent = Color(0xFF65558F);
-  static const _border = Color(0xFFE6E0EC);
+  static const _lavender = Color(0xFF2563EB);
+  static const _ink = StudiaColors.primary;
+  static const _accent = Color(0xFF2563EB);
+  static const _border = Color(0xFFE2E8F0);
   late Future<Map<String, dynamic>> _statsFuture;
   late Future<List<Map<String, dynamic>>> _subjectsFuture;
   late Future<List<Map<String, dynamic>>> _questionsFuture;
@@ -60,6 +62,14 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
 
   void _refreshStats() {
     _statsFuture = _loadStats();
+  }
+
+  Future<void> _refresh() async {
+    setState(() {
+      _optionsLoading = true;
+      _refreshStats();
+    });
+    await Future.wait([_statsFuture.then<void>((_) {}, onError: (_) {}), _loadOptions()]);
   }
 
   Future<void> _loadOptions() async {
@@ -145,13 +155,23 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
   );
 
   Widget _heading(String title) => Text(title, style: const TextStyle(
-    color: _ink, fontSize: 19, fontWeight: FontWeight.bold));
+    color: StudiaColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700));
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF8FC),
-      appBar: AppBar(title: const Text('학습 성취도 분석')),
+      backgroundColor: const Color(0xFFF9FAFB),
+      appBar: AppBar(
+        backgroundColor: StudiaColors.primary,
+        foregroundColor: Colors.white,
+        toolbarHeight: 88,
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('학습 분석', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+          SizedBox(height: 4),
+          Text('나의 학습 현황을 확인해 보세요.', style: TextStyle(fontSize: 14, color: Color(0xFFCBD5E1))),
+        ]),
+        actions: [IconButton(tooltip: '새로고침', onPressed: _refresh, icon: const Icon(Icons.refresh))],
+      ),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -167,70 +187,72 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
         future: _statsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const StudiaLoading();
           }
           if (snapshot.hasError) {
             debugPrint('학습 분석 실패: ${snapshot.error}');
-            return const Center(child: Text('학습 데이터를 불러오지 못했습니다.'));
+            return Center(child: StudiaError(message: '학습 데이터를 불러오지 못했습니다.', onRetry: _refresh));
           }
           final stats = snapshot.data;
           if (stats == null || stats['hasData'] != true) {
             if (_semester != null || _subjectKey != null) {
-              return const Center(child: Text('선택한 범위에 학습 기록이 없습니다.'));
+              return const StudiaEmpty(message: '선택한 범위에 학습 기록이 없습니다.');
             }
-            return const Center(child: Text(
-              '아직 분석할 객관식 학습 기록이 없습니다.\n계정 정보가 없는 과거 기록은 분석에서 제외됩니다.',
-              textAlign: TextAlign.center));
+            return const StudiaEmpty(message:
+              '아직 분석할 객관식 학습 기록이 없습니다.\n계정 정보가 없는 과거 기록은 분석에서 제외됩니다.');
           }
           final accuracy = stats['accuracy'] as double;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+          return RefreshIndicator(onRefresh: _refresh, child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(16, 24, 16, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
-              _heading('전체 학습 성취도'),
+              _heading('전체 객관식 학습 현황'),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: _card(color: const Color(0xFFEDE8F8)),
-                child: Row(children: [
+              StudiaCard(
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final vertical = constraints.maxWidth < 330 || MediaQuery.textScalerOf(context).scale(1) > 1.2;
+                  final chart =
                   SizedBox(
-                    width: 118, height: 118,
+                    width: 132, height: 132,
                     child: Stack(alignment: Alignment.center, children: [
                       SizedBox.expand(child: CircularProgressIndicator(
                         key: const ValueKey('overall_accuracy_chart'),
                         value: (accuracy / 100).clamp(0.0, 1.0),
-                        strokeWidth: 10, color: _lavender,
-                        backgroundColor: const Color(0xFFDAD2EC),
+                        strokeWidth: 14, color: _lavender,
+                        backgroundColor: StudiaColors.border,
                       )),
                       Column(mainAxisSize: MainAxisSize.min, children: [
                         FittedBox(child: Text('${accuracy.toStringAsFixed(1)}%',
-                          style: const TextStyle(color: _ink, fontSize: 24, fontWeight: FontWeight.bold))),
-                        const Text('객관식 정답률', style: TextStyle(color: _accent, fontSize: 11)),
+                          style: const TextStyle(color: _ink, fontSize: 28, fontWeight: FontWeight.w700))),
+                        const Text('객관식 정답률', style: TextStyle(color: StudiaColors.textSecondary, fontSize: 11)),
                       ]),
                     ]),
-                  ),
-                  const SizedBox(width: 20),
-                  Expanded(child: Column(children: [
-                    _statRow('전체 풀이', stats['totalCount'] as int),
+                  );
+                  final values = Column(children: [
+                    _statRow('전체 객관식 풀이', stats['totalCount'] as int),
                     const SizedBox(height: 12),
                     _statRow('정답', stats['correctCount'] as int),
                     const SizedBox(height: 12),
                     _statRow('오답', stats['wrongCount'] as int),
-                  ])),
-                ]),
+                  ]);
+                  return vertical
+                    ? Column(children: [chart, const SizedBox(height: 20), values])
+                    : Row(children: [chart, const SizedBox(width: 20), Expanded(child: values)]);
+                }),
               ),
               const SizedBox(height: 24),
-              _heading('과목별 성취도'),
+              _heading('과목별 학습 현황'),
               const SizedBox(height: 12),
               _buildSubjectStats(),
               const SizedBox(height: 24),
-              _heading('취약 문제 현황'),
+              _heading('취약 문제 분석'),
               const SizedBox(height: 12),
               _buildQuestionSummary(),
               const SizedBox(height: 16),
               const Text('객관식 풀이와 재풀이를 각각 집계합니다. 주관식은 자동 채점하지 않습니다.\n계정 정보가 없는 과거 기록은 보존되지만 분석에서 제외됩니다.',
                 style: TextStyle(color: _accent, fontSize: 12)),
             ],
-          );
+          ));
         },
       )),
       ]),
@@ -307,39 +329,45 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
   Widget _buildSubjectStats() => FutureBuilder<List<Map<String, dynamic>>>(
     future: _subjectsFuture,
     builder: (context, snapshot) {
-      if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-      if (snapshot.hasError) return const Text('과목별 통계를 불러오지 못했습니다.');
+      if (snapshot.connectionState == ConnectionState.waiting) return const StudiaLoading();
+      if (snapshot.hasError) return StudiaError(message: '과목별 통계를 불러오지 못했습니다.', onRetry: _refresh);
       final subjects = (snapshot.data ?? []).where(_matches).toList();
-      if (subjects.isEmpty) return const Text('아직 과목별 학습 기록이 없습니다.');
+      if (subjects.isEmpty) return const StudiaEmpty(message: '아직 과목별 학습 기록이 없습니다.');
       return Column(children: subjects.map((subject) {
         final subjectId = subject['subjectId']?.toString() ?? '';
         final semester = subject['semesterCode']?.toString() ?? '';
         final accuracy = subject['accuracy'] as double;
         return Container(
           width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 8),
+          margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.all(16), decoration: _card(),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: FutureBuilder<String>(
+              Container(width: 40, height: 40, decoration: BoxDecoration(color: StudiaColors.paleBlue, borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.menu_book_outlined, color: _accent)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [FutureBuilder<String>(
                 future: _names.putIfAbsent('$semester/$subjectId', () => _getSubjectName(subjectId: subjectId, semesterCode: semester)),
                 builder: (context, name) => Text(
                   name.hasError ? '과목 이름을 불러올 수 없습니다' : name.data ?? '과목 불러오는 중...',
                   maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: _ink, fontWeight: FontWeight.bold, fontSize: 16)),
-              )),
-              const SizedBox(width: 8),
-              Text('${accuracy.toStringAsFixed(1)}%', style: const TextStyle(color: _accent, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(height: 4),
+              Text(_semesterLabel(semester), style: const TextStyle(color: StudiaColors.textSecondary, fontSize: 13)),
+              ])),
             ]),
-            const SizedBox(height: 4),
-            Text(_semesterLabel(semester), style: const TextStyle(color: _accent, fontSize: 12)),
+            const SizedBox(height: 12),
+            Text('${accuracy.toStringAsFixed(1)}%', style: const TextStyle(color: _ink, fontSize: 26, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
-              value: (accuracy / 100).clamp(0.0, 1.0), minHeight: 7,
-              color: _lavender, backgroundColor: const Color(0xFFE8E2F2))),
+              value: (accuracy / 100).clamp(0.0, 1.0), minHeight: 8,
+              color: _lavender, backgroundColor: const Color(0xFFE2E8F0))),
             const SizedBox(height: 10),
-            Text('정답 ${subject['correctCount']}회 · 오답 ${subject['wrongCount']}회 · 전체 ${subject['totalCount']}회',
-              style: const TextStyle(color: _accent, fontSize: 12)),
+            Text.rich(TextSpan(style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary), children: [
+              TextSpan(text: '정답 ${subject['correctCount']}회', style: const TextStyle(color: StudiaColors.success)),
+              TextSpan(text: ' · 오답 ${subject['wrongCount']}회', style: const TextStyle(color: StudiaColors.error)),
+              TextSpan(text: ' · 전체 ${subject['totalCount']}회'),
+            ])),
           ]),
         );
       }).toList());
@@ -358,9 +386,9 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
         future: _questionsFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
+            return const StudiaLoading();
           }
-          if (snapshot.hasError) return const Text('문제 분석을 불러오지 못했습니다.');
+          if (snapshot.hasError) return StudiaError(message: '문제 분석을 불러오지 못했습니다.', onRetry: _refresh);
           final counts = <String, int>{'복습 필요': 0, '취약': 0, '개선 중': 0, '해제': 0};
           for (final question in (snapshot.data ?? <Map<String, dynamic>>[]).where(_matches)) {
             final status = question['status'];
@@ -368,17 +396,16 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
           }
           final remaining = counts['복습 필요']! + counts['취약']! + counts['개선 중']!;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: _statusTile('복습 필요', counts['복습 필요']!, const Color(0xFFF7F1E6), const Color(0xFFA67C37))),
-              const SizedBox(width: 10),
-              Expanded(child: _statusTile('취약', counts['취약']!, const Color(0xFFF9ECEC), const Color(0xFFB85C5C))),
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: _statusTile('개선 중', counts['개선 중']!, const Color(0xFFEFEBF9), const Color(0xFF7563B5))),
-              const SizedBox(width: 10),
-              Expanded(child: _statusTile('해제', counts['해제']!, const Color(0xFFEAF3ED), const Color(0xFF49876C))),
-            ]),
+            LayoutBuilder(builder: (context, constraints) {
+              final oneColumn = constraints.maxWidth < 260 || MediaQuery.textScalerOf(context).scale(1) > 1.2;
+              final width = oneColumn ? constraints.maxWidth : (constraints.maxWidth - 12) / 2;
+              return Wrap(spacing: 12, runSpacing: 12, children: [
+                SizedBox(width: width, child: _statusTile('복습 필요', counts['복습 필요']!, Icons.bookmark_outline, StudiaColors.warning)),
+                SizedBox(width: width, child: _statusTile('취약', counts['취약']!, Icons.error_outline, StudiaColors.error)),
+                SizedBox(width: width, child: _statusTile('개선 중', counts['개선 중']!, Icons.trending_up, StudiaColors.accent)),
+                SizedBox(width: width, child: _statusTile('해제', counts['해제']!, Icons.check_circle_outline, StudiaColors.success)),
+              ]);
+            }),
             const SizedBox(height: 16),
             Text('남은 복습 대상: $remaining문제', style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
           ]);
@@ -388,7 +415,7 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
       SizedBox(width: double.infinity, child: OutlinedButton(
         onPressed: null,
         style: OutlinedButton.styleFrom(
-          disabledBackgroundColor: const Color(0xFFF0EBF9),
+          disabledBackgroundColor: const Color(0xFFF1F5F9),
           disabledForegroundColor: _accent.withValues(alpha: 0.65),
           side: BorderSide.none, padding: const EdgeInsets.all(14),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -402,14 +429,16 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
     ]),
   );
 
-  Widget _statusTile(String label, int count, Color background, Color foreground) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(12)),
+  Widget _statusTile(String label, int count, IconData icon, Color foreground) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: _card(),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(label, style: TextStyle(color: foreground, fontWeight: FontWeight.w600)),
-      const SizedBox(height: 4),
+      Icon(icon, size: 24, color: foreground),
+      const SizedBox(height: 12),
+      Text(label, style: const TextStyle(color: StudiaColors.textSecondary, fontSize: 13)),
+      const SizedBox(height: 6),
       Text('$count문제', key: ValueKey('status_$label'),
-        style: TextStyle(color: foreground, fontSize: 26, fontWeight: FontWeight.bold)),
+        style: TextStyle(color: foreground, fontSize: 30, fontWeight: FontWeight.w700)),
     ]),
   );
 }

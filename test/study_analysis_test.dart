@@ -238,7 +238,7 @@ void main() {
     final overallArea = find.ancestor(
       of: overallChart,
       matching: find.byWidgetPredicate((widget) =>
-          widget is SizedBox && widget.width == 118 && widget.height == 118),
+          widget is SizedBox && widget.width == 132 && widget.height == 132),
     );
     expect(find.descendant(of: overallArea, matching: find.text('66.7%')), findsOneWidget);
     final chart = tester.widget<CircularProgressIndicator>(
@@ -248,7 +248,7 @@ void main() {
     expect(find.text('3회'), findsOneWidget);
     expect(find.text('2회'), findsOneWidget);
     expect(find.text('1회'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('과목별 성취도'), 200);
+    await tester.scrollUntilVisible(find.text('과목별 학습 현황'), 200);
     final subjectCard = find.ancestor(
       of: find.text('정답 2회 · 오답 1회 · 전체 3회'),
       matching: find.byType(Container),
@@ -304,6 +304,45 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: StudyAnalysisScreen()));
     await tester.pumpAndSettle();
     expect(find.text('학습 데이터를 불러오지 못했습니다.'), findsOneWidget);
+    await prefs.setString('quiz_results', '[]');
+    await tester.tap(find.text('다시 시도'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('아직 분석할 객관식 학습 기록이 없습니다.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320 너비와 확대 글자에서 긴 과목과 여러 학기 및 새로고침', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic> record(String semester, bool correct) => {
+      'userId': 'alice', 'id': semester, 'fileName': 'a.pdf',
+      'semesterCode': semester, 'subjectId': 'math', 'createdAt': '2026-01-01',
+      'answers': [{'question': '문제', 'type': 'multiple_choice', 'isCorrect': correct,
+        'correctAnswer': 'A', 'options': ['A', 'B']}],
+    };
+    await prefs.setString('quiz_results', jsonEncode([record('2025-1', false), record('2026-2', true)]));
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5), padding: const EdgeInsets.only(bottom: 24)), child: child!),
+      home: StudyAnalysisScreen(registeredSubjectsLoader: (_) async => [
+        for (final semester in ['2025-1', '2026-2'])
+          {'semesterCode': semester, 'subjectId': 'math', 'name': '매우 긴 과목 이름 ' * 8},
+      ]),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CircularProgressIndicator>(find.byKey(const ValueKey('overall_accuracy_chart'))).value, .5);
+    await tester.scrollUntilVisible(find.text('2025학년도 1학기'), 200);
+    expect(find.text('2025학년도 1학기'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('2026학년도 2학기'), 200);
+    expect(find.text('2026학년도 2학기'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('남은 복습 대상: 1문제'), 200);
+    expect(tester.takeException(), isNull);
+    await prefs.setString('quiz_results', jsonEncode([record('2026-2', true)]));
+    await tester.tap(find.byTooltip('새로고침'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<CircularProgressIndicator>(find.byKey(const ValueKey('overall_accuracy_chart'))).value, 1);
     expect(tester.takeException(), isNull);
   });
 

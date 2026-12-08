@@ -128,6 +128,10 @@ void main() {
   testWidgets('주관식 상세와 재풀이를 보이고 객관식 재풀이는 유지한다', (tester) async {
     await save([short('서술 문제', 'partial')]);
     await open(tester);
+    expect(find.text('내 답안: 내 답'), findsNothing);
+    await tester.ensureVisible(find.text('정답 및 해설'));
+    await tester.tap(find.text('정답 및 해설'));
+    await tester.pumpAndSettle();
     expect(find.text('내 답안: 내 답'), findsOneWidget);
     expect(find.text('모범 답안: 모범 답'), findsOneWidget);
     expect(find.text('• 핵심'), findsOneWidget);
@@ -165,6 +169,22 @@ void main() {
     expect(find.text('비공개'), findsNothing);
   });
 
+  testWidgets('임베디드 새로고침은 현재 과목의 새 오답과 개념을 반영한다', (tester) async {
+    await save([short('이전 문제', 'incorrect')]);
+    Widget screen(int revision) => MaterialApp(home: Scaffold(body: WrongAnswerScreen(
+      embedded: true, subjectId: 'math', semesterCode: '2026-1', refreshRevision: revision)));
+    await tester.pumpWidget(screen(0));
+    await tester.pumpAndSettle();
+    expect(find.text('개념: 개념 · 세부'), findsOneWidget);
+    await save([short('새 문제', 'partial')]);
+    await save([short('다른 과목 새 문제', 'incorrect')], subject: 'other');
+    await tester.pumpWidget(screen(1));
+    await tester.pumpAndSettle();
+    expect(find.text('새 문제'), findsOneWidget);
+    expect(find.text('다른 과목 새 문제'), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
+  });
+
   testWidgets('작은 화면에서 긴 주관식 콘텐츠를 스크롤한다', (tester) async {
     tester.view.physicalSize = const Size(320, 480);
     tester.view.devicePixelRatio = 1;
@@ -174,6 +194,9 @@ void main() {
     await save([{...short('긴 문제', 'incorrect'), 'userAnswer': long,
       'correctAnswer': long, 'keyPoints': [long], 'explanation': long}]);
     await open(tester);
+    await tester.ensureVisible(find.text('정답 및 해설'));
+    await tester.tap(find.text('정답 및 해설'));
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView), const Offset(0, -3000));
     await tester.pumpAndSettle();
     expect(find.text('AI 문제 해설'), findsOneWidget);

@@ -61,7 +61,7 @@ void main() {
       await StudyStorage.saveNote(noteId: id, fileName: 'same.pdf', summaryText: '요약 $id',
         originalText: '원문', subjectId: 'os', semesterCode: '2026-1');
     }
-    await tester.tap(find.text('PDF 업로드'));
+    await tester.tap(find.text('학습 자료 추가'));
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -90,6 +90,42 @@ void main() {
     await tester.pumpWidget(screen());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(tester.getBottomLeft(find.text('PDF 업로드')).dy, lessThanOrEqualTo(608));
+    expect(tester.getBottomLeft(find.text('학습 자료 추가')).dy, lessThanOrEqualTo(608));
+  });
+
+  testWidgets('탭 전환 후 검색 상태를 유지하고 중복 앱바와 필터를 표시하지 않는다', (tester) async {
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '검색 유지');
+    await tester.tap(find.text('오답노트'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar), findsOneWidget);
+    await tester.tap(find.text('학습 기록'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.text('학년도'), findsNothing);
+    expect(find.text('과목 선택'), findsNothing);
+    await tester.tap(find.text('학습 자료'));
+    await tester.pumpAndSettle();
+    expect(find.text('검색 유지'), findsOneWidget);
+  });
+
+  testWidgets('작은 화면과 확대 글자에서 각 탭이 넘치지 않는다', (tester) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = FakeViewPadding(bottom: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(MaterialApp(builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.5)), child: child!),
+      home: SubjectDetailScreen(year: 2026, semester: '1학기', subjectId: 'os',
+        subjectName: '운영체제', uploadBuilder: (_) => const SizedBox())));
+    await tester.pumpAndSettle();
+    for (final label in ['오답노트', '학습 기록', '학습 자료']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
   });
 }

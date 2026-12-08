@@ -28,18 +28,21 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(home: StudyHomeScreen(
       userId: 'alice', profileName: '스터디아', currentUidLoader: () => 'alice',
+      homeExams: Stream.value([]),
       subjectsStreamLoader: (_, _) => Stream.value(_EmptySnapshot()),
       uploadScreenBuilder: (_) => const SizedBox(),
     )));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('스터디아님, 반갑습니다'), findsOneWidget);
-    expect(find.text('이 학기에 등록된 과목이 없습니다.'), findsOneWidget);
+    expect(find.text('스터디아님, 반갑습니다.'), findsOneWidget);
+    expect(find.text('등록된 과목이 없습니다.'), findsOneWidget);
     final header = find.ancestor(of: find.text('Studia'), matching: find.byWidgetPredicate(
       (widget) => widget is Container && widget.color == const Color(0xFF0B1F3B))).first;
     expect(tester.getSize(header).width, 360);
-    expect(tester.getTopLeft(find.text('Studia')).dx, 20);
-    expect(tester.getTopLeft(find.text('나의 과목')).dx, 20);
+    expect(tester.getTopLeft(find.text('Studia')).dx, 16);
+    expect(tester.getTopLeft(find.text('나의 과목')).dx, 16);
+    expect(find.text('등록 과목 0개'), findsOneWidget);
+    expect(find.text('수강 과목을 추가하고 학습을 시작해 보세요.'), findsOneWidget);
   });
 
   testWidgets('학습 탭은 시험 대비 메뉴를 하나로 표시하고 다른 메뉴를 유지한다', (tester) async {
@@ -50,6 +53,7 @@ void main() {
     addTearDown(() => StudyStorage.currentUserId = originalUser);
     await tester.pumpWidget(MaterialApp(home: StudyHomeScreen(
       userId: 'alice', currentUidLoader: () => 'alice',
+      homeExams: Stream.value([]),
       subjectsStreamLoader: (_, _) => Stream.value(_EmptySnapshot()),
       uploadScreenBuilder: (_) => const SizedBox(),
     )));

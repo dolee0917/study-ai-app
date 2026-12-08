@@ -30,7 +30,8 @@ class EngineeringPracticeScreen extends StatelessWidget {
       const SizedBox(height: 20),
       Wrap(spacing: 12, runSpacing: 12, children: [
         for (final subject in engineeringSubjects)
-          SizedBox(width: (constraints.maxWidth - 44) / 2, child: _SubjectCard(subject: subject)),
+          SizedBox(width: constraints.maxWidth < 320 || MediaQuery.textScalerOf(context).scale(1) > 1.3
+            ? constraints.maxWidth - 32 : (constraints.maxWidth - 44) / 2, child: _SubjectCard(subject: subject)),
       ]),
     ]),
   ));
@@ -57,6 +58,8 @@ class _SubjectCard extends StatelessWidget {
             Text(subject.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Color(0xFF111827))),
             const SizedBox(height: 4),
             Text(subject.description, style: const TextStyle(fontSize: 13, color: _muted)),
+            const SizedBox(height: 4),
+            Text('실습 ${subject.topics.length}개', style: const TextStyle(fontSize: 13, color: _blue)),
           ]))),
     ),
   );

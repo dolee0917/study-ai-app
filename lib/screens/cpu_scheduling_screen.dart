@@ -6,6 +6,7 @@ import '../services/cpu_scheduling_engine.dart';
 import '../widgets/process_timeline.dart';
 import '../widgets/rr_quantum_comparison.dart';
 import '../widgets/algorithm_illustration.dart';
+import '../widgets/practice_controls.dart';
 
 class CpuSchedulingScreen extends StatefulWidget {
   const CpuSchedulingScreen({super.key});
@@ -27,12 +28,59 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
   Map<CpuAlgorithm, CpuResult>? _results;
   String? _error;
   Timer? _timer;
+  final _changes = ValueNotifier<int>(0);
+  final _ganttScroll = ScrollController();
   int _index = 0, _speed = 800, _runQuantum = 2;
+  int _comparisonMetric = 0;
   CpuResult get _result => _results![_algorithm]!;
   void _stop() { _timer?.cancel(); _timer = null; }
   void _invalidate() { _stop(); setState(() { _results = null; _index = 0; _error = null; }); }
   @override
-  void dispose() { _stop(); for (final row in _rows) { row.dispose(); } _quantum.dispose(); super.dispose(); }
+  void dispose() { _stop(); _changes.dispose(); _ganttScroll.dispose(); for (final row in _rows) { row.dispose(); } _quantum.dispose(); super.dispose(); }
+  void _change(VoidCallback action) {
+    setState(action); _changes.value++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_ganttScroll.hasClients) return;
+      final position = _ganttScroll.position;
+      _ganttScroll.jumpTo((_index * 32.0 - position.viewportDimension / 2).clamp(position.minScrollExtent, position.maxScrollExtent));
+    });
+  }
+  Future<void> _openSimulation() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ListenableBuilder(
+      listenable: _changes, builder: (context, _) => PopScope(
+        onPopInvokedWithResult: (didPop, _) { if (didPop) _stop(); }, child: Scaffold(
+        appBar: AppBar(title: const Text('CPU 스케줄링 시뮬레이션')),
+        body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [_visualization()])),
+        bottomNavigationBar: PracticePlaybackControls(index: _index, length: _result.steps.length,
+          playing: _timer != null, speed: _speed, onPlay: _play,
+          onMove: (index) { _stop(); _change(() => _index = index); },
+          onSpeed: (speed) { _stop(); _change(() => _speed = speed); },
+          onResults: () => _openResults(context)),
+      )),
+    )));
+    _stop();
+  }
+  Future<void> _openResults(BuildContext routeContext) async {
+    _stop(); _change(() {});
+    await Navigator.of(routeContext).push(MaterialPageRoute<void>(builder: (context) => Scaffold(
+      appBar: AppBar(title: const Text('CPU 스케줄링 결과')),
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('전체 시뮬레이션 결과입니다.'), const SizedBox(height: 12),
+        PracticeResultMetrics(items: [
+          (label: '평균 대기 시간', value: _result.averageWaiting.toStringAsFixed(2), color: const Color(0xFF2563EB)),
+          (label: '평균 반환 시간', value: _result.averageTurnaround.toStringAsFixed(2), color: const Color(0xFF2563EB)),
+          (label: '평균 응답 시간', value: _result.averageResponse.toStringAsFixed(2), color: const Color(0xFF2563EB)),
+          (label: 'CPU 이용률', value: '${(_result.utilization * 100).toStringAsFixed(1)}%', color: const Color(0xFF15803D)),
+          (label: '전체 실행 시간', value: '${_result.finish}', color: const Color(0xFF2563EB)),
+        ]),
+        const SizedBox(height: 12), _metrics(), _fullGantt(), const Text('전체 프로세스별 실행 타임라인'), ProcessTimeline(result: _result, currentTime: _result.finish),
+        if (_algorithm == CpuAlgorithm.rr) RrQuantumComparison(processes: _result.metrics.map((m) => m.process).toList()),
+        _comparison(),
+        FilledButton(onPressed: () { final navigator = Navigator.of(context); navigator.pop(); navigator.pop(); },
+          child: const Text('다시 실습하기')),
+      ])),
+    )));
+  }
   void _replaceRows(List<_RowInput> rows) {
     for (final row in _rows) { row.dispose(); }
     _rows..clear()..addAll(rows);
@@ -40,6 +88,7 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
   }
   void _run() {
     _stop();
+    if (_results != null) { setState(() => _index = 0); _openSimulation(); return; }
     try {
       final ids = <String>{};
       final processes = <CpuProcess>[];
@@ -59,14 +108,15 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
       }
       final results = {for (final a in CpuAlgorithm.values) a: simulateCpu(a, processes, quantum: q)};
       setState(() { _results = results; _runQuantum = q; _index = 0; _error = null; });
+      _openSimulation();
     } on FormatException catch (e) { setState(() { _results = null; _error = e.message; }); }
   }
   void _play() {
-    if (_timer != null) { setState(_stop); return; }
+    if (_timer != null) { _change(_stop); return; }
     if (_index >= _result.steps.length - 1) return;
-    setState(() { _timer = Timer.periodic(Duration(milliseconds: _speed), (_) {
+    _change(() { _timer = Timer.periodic(Duration(milliseconds: _speed), (_) {
       if (!mounted || _results == null) { _stop(); return; }
-      setState(() { _index++; if (_index >= _result.steps.length - 1) _stop(); });
+      _change(() { _index++; if (_index >= _result.steps.length - 1) _stop(); });
     }); });
   }
   Widget _card(Widget child) => Card(color: Colors.white, elevation: 0, margin: const EdgeInsets.only(bottom: 12),
@@ -77,20 +127,26 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
     backgroundColor: const Color(0xFFF9FAFB),
     appBar: AppBar(title: const Text('CPU 스케줄링'), backgroundColor: const Color(0xFF0B1F3B), foregroundColor: Colors.white),
     body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
-      Column(children: [AlgorithmOverviewSection(overview: cpuAlgorithmOverviews[_algorithm]!),
+      Column(children: [PracticeAlgorithmOptions<CpuAlgorithm>(values: CpuAlgorithm.values, selected: _algorithm,
+        label: (value) => value.name.toUpperCase(), onSelected: (value) { _algorithm = value; _invalidate(); }),
+      const SizedBox(height: 12), AlgorithmOverviewSection(overview: cpuAlgorithmOverviews[_algorithm]!),
       const SizedBox(height: 12),
       _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('시뮬레이션 설정', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        DropdownButtonFormField<CpuAlgorithm>(key: ValueKey(_algorithm), initialValue: _algorithm,
-          decoration: const InputDecoration(labelText: '알고리즘'),
-          items: [for (final a in CpuAlgorithm.values) DropdownMenuItem(value: a, child: Text(a.name.toUpperCase()))],
-          onChanged: (v) { if (v != null) { _algorithm = v; _invalidate(); } }),
-        for (var i = 0; i < _rows.length; i++) Padding(padding: const EdgeInsets.only(top: 12), child: Row(children: [
-          Expanded(flex: 3, child: TextField(controller: _rows[i].id, onChanged: (_) => _invalidate(), decoration: const InputDecoration(labelText: 'ID'))),
+        if (MediaQuery.sizeOf(context).width >= 360 && MediaQuery.textScalerOf(context).scale(1) <= 1.3)
+          const Padding(padding: EdgeInsets.only(top: 12), child: Row(children: [
+            Expanded(flex: 3, child: Text('프로세스 ID')), SizedBox(width: 8),
+            Expanded(flex: 2, child: Text('도착 시간')), SizedBox(width: 8),
+            Expanded(flex: 2, child: Text('실행 시간')), SizedBox(width: 48),
+          ])),
+        for (var i = 0; i < _rows.length; i++) Padding(padding: const EdgeInsets.only(top: 12), child:
+          MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(1) > 1.3
+          ? _compactProcess(i) : Row(children: [
+          Expanded(flex: 3, child: TextField(controller: _rows[i].id, onChanged: (_) => _invalidate(), decoration: const InputDecoration(hintText: 'ID'))),
           const SizedBox(width: 8),
-          Expanded(flex: 2, child: TextField(controller: _rows[i].arrival, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '도착'))),
+          Expanded(flex: 2, child: TextField(controller: _rows[i].arrival, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: '도착'))),
           const SizedBox(width: 8),
-          Expanded(flex: 2, child: TextField(controller: _rows[i].burst, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '실행'))),
+          Expanded(flex: 2, child: TextField(controller: _rows[i].burst, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(hintText: '실행'))),
           IconButton(tooltip: '프로세스 삭제', onPressed: _rows.length == 1 ? null : () { final removed = _rows.removeAt(i); _invalidate(); WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose()); }, icon: const Icon(Icons.delete_outline)),
         ])),
         TextButton.icon(onPressed: _rows.length == 10 ? null : () { _rows.add(_RowInput('P${_rows.length + 1}', '0', '1')); _invalidate(); }, icon: const Icon(Icons.add), label: const Text('프로세스 추가')),
@@ -103,23 +159,53 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
           FilledButton(onPressed: _run, child: const Text('시뮬레이션 실행')),
         ]),
       ]))]),
-      if (_results != null) ...[_visualization(), if (_algorithm == CpuAlgorithm.rr)
-        RrQuantumComparison(processes: _result.metrics.map((m) => m.process).toList()), _comparison()],
     ])));
+
+  Widget _compactProcess(int i) => _card(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Row(children: [Expanded(child: Text('프로세스 ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w600))),
+      IconButton(tooltip: '프로세스 삭제', onPressed: _rows.length == 1 ? null : () {
+        final removed = _rows.removeAt(i); _invalidate(); WidgetsBinding.instance.addPostFrameCallback((_) => removed.dispose());
+      }, icon: const Icon(Icons.delete_outline))]),
+    TextField(controller: _rows[i].id, onChanged: (_) => _invalidate(), decoration: const InputDecoration(labelText: '프로세스 ID')),
+    const SizedBox(height: 8),
+    TextField(controller: _rows[i].arrival, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '도착 시간')),
+    const SizedBox(height: 8),
+    TextField(controller: _rows[i].burst, onChanged: (_) => _invalidate(), keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '실행 시간')),
+  ]));
 
   Widget _visualization() {
     final result = _result;
     final step = result.steps[_index];
     final ids = result.metrics.map((m) => m.process.id).toList();
     return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('현재 시간: ${step.end} · 단계 ${_index + 1}/${result.steps.length}'),
+      const SizedBox(height: 8), LinearProgressIndicator(value: (_index + 1) / result.steps.length),
+      const SizedBox(height: 12),
+      Container(width: double.infinity, padding: const EdgeInsets.all(16), decoration: BoxDecoration(
+        color: step.running == null ? const Color(0xFFF1F5F9) : const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('현재 실행 프로세스'),
+          Text(step.running ?? 'Idle', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700)),
+          Text('실행 구간 ${step.start}–${step.end}'),
+          if (step.running != null) Text('단계 종료 후 남은 시간: ${step.remaining[step.running] ?? 0}'),
+        ])),
+      const SizedBox(height: 12),
+      const Text('준비 큐 (단계 시작)'),
+      if (step.ready.isEmpty) const Text('없음') else
+        SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          for (final id in step.ready) Padding(padding: const EdgeInsets.only(right: 8), child: Chip(
+            label: Text('$id · 남은 시간 ${step.remaining[id]}'), backgroundColor: const Color(0xFFEAF2FF))),
+        ])),
+      Text(step.reason),
+      const SizedBox(height: 12),
       const Text('간트 차트', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+      SingleChildScrollView(controller: _ganttScroll, scrollDirection: Axis.horizontal, child: Row(children: [
         for (var i = 0; i < result.steps.length; i++) Column(children: [
-          Container(width: 56, height: 48, alignment: Alignment.center,
-            decoration: BoxDecoration(color: result.steps[i].running == null ? Colors.grey : processColor(ids, result.steps[i].running!),
+          Container(key: ValueKey('cpu-gantt-$i'), width: 32, height: 48, alignment: Alignment.center,
+            decoration: BoxDecoration(color: i > _index ? const Color(0xFFF1F5F9) : result.steps[i].running == null ? Colors.grey : processColor(ids, result.steps[i].running!),
               border: Border.all(color: i == _index ? Colors.black : Colors.white, width: i == _index ? 3 : 1)),
-            child: Text(result.steps[i].running ?? 'Idle', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))),
+            child: Text(i > _index ? '–' : result.steps[i].running ?? 'Idle', overflow: TextOverflow.ellipsis, style: TextStyle(color: i > _index ? Colors.grey : Colors.white))),
           Text('${result.steps[i].start}–${result.steps[i].end}', style: const TextStyle(fontSize: 11)),
         ]),
       ])),
@@ -127,29 +213,49 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
       const Text('프로세스별 실행 타임라인', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
       ProcessTimeline(result: result, currentTime: step.end),
       const SizedBox(height: 8),
-      Text('현재 시간: ${step.end} · 단계 ${_index + 1}/${result.steps.length}'),
-      Text.rich(TextSpan(children: [const TextSpan(text: '준비 큐 (단계 시작): '),
-        if (step.ready.isEmpty) const TextSpan(text: '없음') else for (final id in step.ready)
-          TextSpan(text: '$id  ', style: TextStyle(color: processColor(ids, id), fontWeight: FontWeight.w600))])),
       Text.rich(TextSpan(children: [const TextSpan(text: '남은 실행 시간 (단계 종료): '),
         for (final entry in step.remaining.entries) TextSpan(text: '${entry.key}: ${entry.value}  ',
           style: TextStyle(color: processColor(ids, entry.key), fontWeight: FontWeight.w600))])),
       Text.rich(TextSpan(children: [const TextSpan(text: '완료: '),
         if (step.completed.isEmpty) const TextSpan(text: '없음') else for (final id in step.completed)
           TextSpan(text: '$id  ', style: TextStyle(color: processColor(ids, id), fontWeight: FontWeight.w600))])),
-      Text(step.reason),
-      Wrap(children: [
-        IconButton(tooltip: '처음', onPressed: () { _stop(); setState(() => _index = 0); }, icon: const Icon(Icons.first_page)),
-        IconButton(tooltip: '이전', onPressed: _index == 0 ? null : () { _stop(); setState(() => _index--); }, icon: const Icon(Icons.chevron_left)),
-        IconButton(tooltip: _timer == null ? '자동 재생' : '일시 정지', onPressed: _play, icon: Icon(_timer == null ? Icons.play_arrow : Icons.pause)),
-        IconButton(tooltip: '다음', onPressed: _index == result.steps.length - 1 ? null : () { _stop(); setState(() => _index++); }, icon: const Icon(Icons.chevron_right)),
-        IconButton(tooltip: '마지막', onPressed: () { _stop(); setState(() => _index = result.steps.length - 1); }, icon: const Icon(Icons.last_page)),
-        DropdownButton<int>(value: _speed, items: const [DropdownMenuItem(value: 1500, child: Text('느리게')), DropdownMenuItem(value: 800, child: Text('보통')), DropdownMenuItem(value: 300, child: Text('빠르게'))], onChanged: (v) { if (v != null) { _stop(); setState(() => _speed = v); } }),
-      ]),
-      const Text('전체 프로세스 결과', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-      for (final m in result.metrics) Text('${m.process.id} · 최초 ${m.firstStart} · 완료 ${m.completion} · 반환 ${m.turnaround} · 대기 ${m.waiting} · 응답 ${m.response}'),
-      Text('평균 반환 ${result.averageTurnaround.toStringAsFixed(2)} · 대기 ${result.averageWaiting.toStringAsFixed(2)} · 응답 ${result.averageResponse.toStringAsFixed(2)}'),
-      Text('CPU 이용률 ${(result.utilization * 100).toStringAsFixed(1)}% · 전체 완료 ${result.finish}'),
+      const SizedBox(height: 12),
+      const Text('프로세스 상태 (단계 종료)', style: TextStyle(fontWeight: FontWeight.w600)),
+      for (final metric in result.metrics) _processStatus(metric, step),
+    ]));
+  }
+  Widget _processStatus(CpuMetrics metric, CpuStep step) {
+    final id = metric.process.id;
+    final complete = step.completed.contains(id);
+    final notArrived = metric.process.arrival >= step.end;
+    final running = !complete && !notArrived && step.running == id;
+    final label = complete ? '완료' : notArrived ? '미도착' : running ? '실행 중 (이번 구간)' : '준비';
+    final foreground = complete ? const Color(0xFF15803D) : notArrived ? const Color(0xFF64748B) : running ? const Color(0xFF2563EB) : const Color(0xFFC2410C);
+    final background = complete ? const Color(0xFFDCFCE7) : notArrived ? const Color(0xFFF1F5F9) : running ? const Color(0xFFEAF2FF) : const Color(0xFFFFEDD5);
+    return Padding(padding: const EdgeInsets.only(top: 6), child: Container(
+      key: ValueKey('cpu-status-$id'), width: double.infinity, padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(8)),
+      child: Text('$id · 남은 시간 ${step.remaining[id] ?? metric.process.burst} · $label', style: TextStyle(color: foreground)),
+    ));
+  }
+  Widget _metrics() => _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    const Text('전체 프로세스 결과', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+    for (final m in _result.metrics) Text('${m.process.id} · 최초 ${m.firstStart} · 완료 ${m.completion} · 반환 ${m.turnaround} · 대기 ${m.waiting} · 응답 ${m.response}'),
+    Text('평균 반환 ${_result.averageTurnaround.toStringAsFixed(2)} · 대기 ${_result.averageWaiting.toStringAsFixed(2)} · 응답 ${_result.averageResponse.toStringAsFixed(2)}'),
+    Text('CPU 이용률 ${(_result.utilization * 100).toStringAsFixed(1)}% · 전체 완료 ${_result.finish}'),
+  ]));
+  Widget _fullGantt() {
+    final ids = _result.metrics.map((m) => m.process.id).toList();
+    return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('전체 간트 차트', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+        for (final step in _result.steps) Column(children: [
+          Container(width: 32, height: 48, alignment: Alignment.center,
+            color: step.running == null ? Colors.grey : processColor(ids, step.running!),
+            child: Text(step.running ?? 'Idle', overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white))),
+          Text('${step.start}–${step.end}', style: const TextStyle(fontSize: 11)),
+        ]),
+      ])),
     ]));
   }
   Widget _comparison() {
@@ -159,16 +265,27 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
       final winners = _results!.values.where((r) => value(r) == minimum).map((r) => r.algorithm.name.toUpperCase()).join(', ');
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('$label · 최소: $winners'),
-        for (final r in _results!.values) ...[Text('${r.algorithm.name.toUpperCase()}: ${value(r).toStringAsFixed(2)}'), LinearProgressIndicator(value: maximum == 0 ? 0 : value(r) / maximum, color: const Color(0xFF2563EB), backgroundColor: const Color(0xFFEAF2FF))],
+        for (final r in _results!.values) ...[
+          Text('${r.algorithm.name.toUpperCase()}: ${value(r).toStringAsFixed(2)}${value(r) == minimum ? ' · 최소' : ''}'),
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(
+            minHeight: 20, value: maximum == 0 ? 0 : value(r) / maximum,
+            color: value(r) == minimum ? const Color(0xFF2563EB) : const Color(0xFF94A3B8), backgroundColor: const Color(0xFFE2E8F0)))],
         const SizedBox(height: 12),
       ]);
     }
-    return _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return _card(StatefulBuilder(builder: (context, update) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('알고리즘 비교', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       Text('동일 입력 · RR 타임 퀀텀: $_runQuantum'),
-      metric('평균 대기 시간', (r) => r.averageWaiting),
-      metric('평균 반환 시간', (r) => r.averageTurnaround),
-      metric('평균 응답 시간', (r) => r.averageResponse),
-    ]));
+      DropdownButton<int>(value: _comparisonMetric, items: const [
+        DropdownMenuItem(value: 0, child: Text('평균 대기 시간')),
+        DropdownMenuItem(value: 1, child: Text('평균 반환 시간')),
+        DropdownMenuItem(value: 2, child: Text('평균 응답 시간')),
+      ], onChanged: (value) { if (value != null) update(() => _comparisonMetric = value); }),
+      switch (_comparisonMetric) {
+        1 => metric('평균 반환 시간', (r) => r.averageTurnaround),
+        2 => metric('평균 응답 시간', (r) => r.averageResponse),
+        _ => metric('평균 대기 시간', (r) => r.averageWaiting),
+      },
+    ])));
   }
 }

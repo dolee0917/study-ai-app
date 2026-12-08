@@ -14,6 +14,7 @@ import 'screens/login_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'screens/profile_setup_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'theme/studia_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,10 +34,7 @@ class StudyAiApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Study AI',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF9185E8)),
-        useMaterial3: true,
-      ),
+      theme: buildStudiaTheme(),
       home: StudyAuthGate(
         authChanges: FirebaseAuth.instance.authStateChanges(),
         profileStream: (uid) => FirebaseFirestore.instance
@@ -117,11 +115,40 @@ class StudyAuthGate extends StatelessWidget {
       );
 }
 
+class PdfSelectionPanel extends StatelessWidget {
+  const PdfSelectionPanel({super.key, required this.onPickFile, required this.isPicking});
+  final VoidCallback? onPickFile;
+  final bool isPicking;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity, padding: const EdgeInsets.all(24),
+    decoration: BoxDecoration(color: StudiaColors.paleBlue, borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: StudiaColors.conceptBorder)),
+    child: Column(children: [
+      const Icon(Icons.picture_as_pdf_outlined, size: 48, color: StudiaColors.accent),
+      const SizedBox(height: 12),
+      const Text('PDF 파일 선택', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 8),
+      const Text('학습할 강의자료를 선택하세요.', textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, color: StudiaColors.textSecondary)),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(backgroundColor: Colors.white, foregroundColor: StudiaColors.accent),
+        onPressed: isPicking ? null : onPickFile,
+        icon: const Icon(Icons.folder_open),
+        label: Text(isPicking ? 'PDF 처리 중...' : '파일 찾아보기'),
+      ),
+    ]),
+  );
+}
+
 class PdfUploadPage extends StatefulWidget {
-  const PdfUploadPage({super.key, this.initialYear, this.initialSemester, this.initialSubjectId});
+  const PdfUploadPage({super.key, this.initialYear, this.initialSemester, this.initialSubjectId, this.subjectsStreamOverride});
   final int? initialYear;
   final String? initialSemester;
   final String? initialSubjectId;
+  final Stream<QuerySnapshot<Map<String, dynamic>>>? subjectsStreamOverride;
 
   @override
   State<PdfUploadPage> createState() => _PdfUploadPageState();
@@ -156,6 +183,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
       '$selectedYear-${selectedSemester == '1학기' ? '1' : '2'}';
 
   Stream<QuerySnapshot<Map<String, dynamic>>> get subjectsStream {
+    if (widget.subjectsStreamOverride != null) return widget.subjectsStreamOverride!;
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -279,18 +307,14 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
   Widget build(BuildContext context) {
     if (!sessionValid) return sessionExpired();
     return Scaffold(
-      appBar: AppBar(title: const Text('강의자료 업로드'), centerTitle: true),
+      appBar: AppBar(title: const Text('학습 자료 추가')),
       body: SafeArea(child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 30),
-            const Icon(Icons.picture_as_pdf, size: 80, color: Color(0xFF9185E8)),
-            const SizedBox(height: 20),
-            const Text('강의자료 PDF를 업로드하세요', textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 24),
+            const Text('학습 과목 선택', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 16),
             
             // 학년도 및 학기 선택
             Row(
@@ -389,6 +413,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
                     '$selectedSemesterCode-$currentSubjectId',
                   ),
                   initialValue: currentSubjectId,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: '수강 과목 선택',
                     border: OutlineInputBorder(),
@@ -401,7 +426,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
 
                     return DropdownMenuItem<String>(
                       value: subject.id,
-                      child: Text(subjectName),
+                      child: Text(subjectName, overflow: TextOverflow.ellipsis),
                     );
                   }).toList(),
                   onChanged: (value) {
@@ -420,15 +445,7 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
             ),
             const SizedBox(height: 24),
             
-            ElevatedButton.icon(
-              onPressed: isPickingFile || selectedSubjectId == null
-                  ? null
-                  : pickPdfFile,
-              icon: const Icon(Icons.upload_file),
-              label: Text(
-                isPickingFile ? 'PDF 처리 중...' : 'PDF 파일 선택',
-              ),
-            ),
+            PdfSelectionPanel(onPickFile: selectedSubjectId == null ? null : pickPdfFile, isPicking: isPickingFile),
 
             const SizedBox(height: 24),
             if (selectedFileName != null) ...[
@@ -487,8 +504,11 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
               ),
               const SizedBox(height: 12),
 
+            ],
               // AI 요약하기 버튼
               ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: StudiaColors.primary, foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(52), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                 onPressed: isSummarizing ||
                         extractedText.trim().length < 10 ||
                         extractedText.startsWith('추출된 텍스트가 없습니다.')
@@ -512,7 +532,6 @@ class _PdfUploadPageState extends State<PdfUploadPage> with StudySession<PdfUplo
                   textAlign: TextAlign.center,
                 ),
               ],
-            ],
           ],
         ),
       )),

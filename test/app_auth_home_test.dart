@@ -45,6 +45,7 @@ void main() {
     homeBuilder: (userId, profile) => StudyHomeScreen(
       key: ValueKey(userId), userId: userId, profileName: profile['name'] as String?,
       currentUidLoader: () => uid, subjectsStreamLoader: (_, _) => Stream.value(_EmptySubjects()),
+      homeExams: Stream.value([]),
       uploadScreenBuilder: (_) => const SizedBox()),
   ));
 

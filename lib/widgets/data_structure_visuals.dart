@@ -27,9 +27,11 @@ class StructureVisual extends StatelessWidget {
         return Column(children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: SizedBox(width: math.max(260, value.capacity * 45.0), height: math.max(240, value.capacity * 32.0), child: CustomPaint(painter: _QueuePainter(value)))),
           Text('Front(다음 삭제) ${value.front} · Rear(다음 삽입) ${value.rear} · count ${value.count}'), Text('논리적 FIFO: ${value.logical.join(', ')}')]);
       }
+      final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+      final slotWidth = 56.0 * textScale;
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-        for (var i = 0; i < value.capacity; i++) SizedBox(width: 62, child: Column(children: [Container(width: 56, height: 70, margin: const EdgeInsets.only(right: 6), decoration: BoxDecoration(color: i < value.front ? const Color(0xFFF1F5F9) : const Color(0xFFEAF2FF), border: Border.all(color: archBorder), borderRadius: BorderRadius.circular(8)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Text('$i', style: const TextStyle(fontSize: 12)), Text('${value.slots[i] ?? '–'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))])),
+        for (var i = 0; i < value.capacity; i++) SizedBox(width: slotWidth + 6, child: Column(children: [Container(width: slotWidth + 6, constraints: BoxConstraints(minHeight: 56 * textScale), padding: const EdgeInsets.symmetric(vertical: 6), margin: const EdgeInsets.only(right: 6), decoration: BoxDecoration(color: i < value.front ? const Color(0xFFF1F5F9) : const Color(0xFFEAF2FF), border: Border.all(color: archBorder), borderRadius: BorderRadius.circular(8)),
+          child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [Text('$i', style: const TextStyle(fontSize: 12)), Text('${value.slots[i] ?? '–'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))])),
           if (i == value.front) const Text('↑ Front', style: TextStyle(fontSize: 11)),
           if (i == value.rear) const Text('↑ Rear', style: TextStyle(fontSize: 11)),
         ])),

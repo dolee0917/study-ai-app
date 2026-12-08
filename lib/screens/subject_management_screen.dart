@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 
 class SubjectManagementScreen extends StatefulWidget {
@@ -320,7 +322,8 @@ Future<void> showAddSubjectDialog() async {
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: '과목 선택'),
                 items: const ['운영체제', '컴퓨터구조', '알고리즘', '네트워크', '자료구조', '시스템프로그래밍', '기타']
-                    .map((name) => DropdownMenuItem(value: name, child: Text(name))).toList(),
+                    .map((name) => DropdownMenuItem(value: name, child: Text(name,
+                      style: TextStyle(color: choice == name ? StudiaColors.accent : StudiaColors.textPrimary)))).toList(),
                 onChanged: (value) => setDialogState(() => choice = value),
               ),
               if (choice == '기타') TextField(
@@ -330,7 +333,7 @@ Future<void> showAddSubjectDialog() async {
               ),
             ])),
             actions: [
-              TextButton(
+              OutlinedButton(
                 onPressed: () {
                   Navigator.pop(dialogContext);
                 },
@@ -383,230 +386,75 @@ Future<void> showAddSubjectDialog() async {
 
   @override
   Widget build(BuildContext context) {
-    final years = List.generate(
-      11,
-      (index) => DateTime.now().year - 5 + index,
-    );
-
+    final years = List.generate(11, (index) => DateTime.now().year - 5 + index);
+    final user = FirebaseAuth.instance.currentUser;
+    final code = '$selectedYear-${selectedSemester == '1학기' ? '1' : '2'}';
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F9FF),
-      appBar: AppBar(
-        title: const Text(
-          '수강 과목 관리',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: const Color(0xFFF9F9FF),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '학기 선택',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF242B50),
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              '수강 과목을 관리할 학년도를 선택해주세요.',
-              style: TextStyle(
-                color: Color(0xFF66708F),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<int>(
-                    initialValue: selectedYear,
-                    decoration: const InputDecoration(
-                      labelText: '학년도',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: years.map((year) {
-                      return DropdownMenuItem(
-                        value: year,
-                        child: Text('$year년'),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() => selectedYear = value);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue: selectedSemester,
-                    decoration: const InputDecoration(
-                      labelText: '학기',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: ['1학기', '2학기'].map((semester) {
-                      return DropdownMenuItem(
-                        value: semester,
-                        child: Text(semester),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(
-                          () => selectedSemester = value,
-                        );
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 28),
-
-            Text(
-              '$selectedYear년 $selectedSemester 수강 과목',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF242B50),
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
-           
-            Expanded(
-            child: Builder(
-                builder: (context) {
-                final user = FirebaseAuth.instance.currentUser;
-
-                if (user == null) {
-                    return const Center(
-                    child: Text('로그인 정보가 없습니다.'),
-                    );
-                }
-
-                final semesterCode =
-                    '$selectedYear-${selectedSemester == '1학기' ? '1' : '2'}';
-
-                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: FirebaseFirestore.instance
-                        .collection('users')
-                        .doc(user.uid)
-                        .collection('semesters')
-                        .doc(semesterCode)
-                        .collection('subjects')
-                        .orderBy('createdAt')
-                        .snapshots(),
-                    builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                        return const Center(
-                        child: Text('과목 목록을 불러오지 못했습니다.'),
-                        );
-                    }
-
-                    if (!snapshot.hasData) {
-                        return const Center(
-                        child: CircularProgressIndicator(),
-                        );
-                    }
-
-                    final subjects = snapshot.data!.docs;
-
-                    if (subjects.isEmpty) {
-                        return const Center(
-                        child: Text(
-                            '등록된 수강 과목이 없습니다.\n과목을 추가해보세요!',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                            fontSize: 16,
-                            color: Color(0xFF66708F),
-                            ),
-                        ),
-                        );
-                    }
-
-                    return ListView.builder(
-                        itemCount: subjects.length,
-                        itemBuilder: (context, index) {
-                        final subject = subjects[index];
-                        final subjectName =
-                            subject.data()['name'] as String? ?? '이름 없음';
-
-                        return Card(
-                            color: Colors.white,
-                            elevation: 0,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: ListTile(
-                            leading: const Icon(
-                                Icons.menu_book_rounded,
-                                color: Color(0xFF8576D8),
-                            ),
-                            title: Text(
-                                subjectName,
-                                style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                ),
-                            ),
-                            subtitle: const Text('수강 과목'),
-
-                            
-                            trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                                IconButton(
-                                icon: const Icon(
-                                    Icons.edit_outlined,
-                                    color: Color(0xFF8576D8),
-                                ),
-                                tooltip: '과목 수정',
-                                onPressed: () {
-                                    editSubject(subject.id, subjectName);
-                                },
-                                ),
-                                IconButton(
-                                icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: Colors.redAccent,
-                                ),
-                                tooltip: '과목 삭제',
-                                onPressed: () {
-                                    deleteSubject(subject.id, subjectName);
-                                },
-                                ),
-                            ],
-                            ),
-
-
-                            ),
-                        );
-                        },
-                    );
-                    },
-                );
-                },
-            ),
-            ),
-
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: showAddSubjectDialog,
-        backgroundColor: const Color(0xFF8576D8),
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('과목 추가'),
-      ),
+      appBar: AppBar(title: const Text('수강 과목 관리')),
+      body: SafeArea(child: Column(children: [
+        Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+          Expanded(child: DropdownButtonFormField<int>(
+            initialValue: selectedYear, isExpanded: true,
+            decoration: const InputDecoration(labelText: '학년도'),
+            items: years.map((year) => DropdownMenuItem(value: year, child: Text('$year년'))).toList(),
+            onChanged: (value) { if (value != null) setState(() => selectedYear = value); },
+          )),
+          const SizedBox(width: 12),
+          Expanded(child: DropdownButtonFormField<String>(
+            initialValue: selectedSemester, isExpanded: true,
+            decoration: const InputDecoration(labelText: '학기'),
+            items: ['1학기', '2학기'].map((term) => DropdownMenuItem(value: term, child: Text(term))).toList(),
+            onChanged: (value) { if (value != null) setState(() => selectedSemester = value); },
+          )),
+        ])),
+        Expanded(child: user == null ? const StudiaEmpty(message: '로그인 정보가 없습니다.') :
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: FirebaseFirestore.instance.collection('users').doc(user.uid).collection('semesters').doc(code)
+                .collection('subjects').orderBy('createdAt').snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return Center(child: StudiaError(message: '과목 목록을 불러오지 못했습니다.', onRetry: () => setState(() {})));
+              if (!snapshot.hasData) return const StudiaLoading();
+              final subjects = snapshot.data!.docs;
+              return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+                Text('등록 과목 ${subjects.length}개', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 12),
+                if (subjects.isEmpty)
+                  const StudiaEmpty(message: '등록된 과목이 없습니다.\n수강 과목을 추가해 주세요.'),
+                for (final subject in subjects)
+                  Padding(padding: const EdgeInsets.only(bottom: 12), child: _subjectCard(
+                    subject.id, subject.data()['name'] as String? ?? '이름 없음')),
+              ]);
+            },
+          )),
+      ])),
+      bottomNavigationBar: SafeArea(child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: FilledButton.icon(onPressed: showAddSubjectDialog, style: StudiaButtonStyles.primary,
+          icon: const Icon(Icons.add), label: const Text('과목 추가')),
+      )),
     );
   }
+
+  Widget _subjectCard(String id, String name) => StudiaCard(
+    padding: const EdgeInsets.all(12),
+    child: LayoutBuilder(builder: (context, constraints) {
+      final narrow = constraints.maxWidth < 280 || MediaQuery.textScalerOf(context).scale(1) > 1.3;
+      final icon = Container(width: 40, height: 40,
+        decoration: BoxDecoration(color: StudiaColors.paleBlue, borderRadius: BorderRadius.circular(10)),
+        child: const Icon(Icons.menu_book_rounded, color: StudiaColors.accent, size: 24));
+      final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+        IconButton(tooltip: '과목 수정', onPressed: () => editSubject(id, name),
+          icon: const Icon(Icons.edit_outlined, size: 22, color: StudiaColors.textSecondary)),
+        IconButton(tooltip: '과목 삭제', onPressed: () => deleteSubject(id, name),
+          icon: const Icon(Icons.delete_outline, size: 22, color: StudiaColors.error)),
+      ]);
+      final title = Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600));
+      return narrow
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [icon, const SizedBox(width: 12), Expanded(child: title)]),
+              Align(alignment: Alignment.centerRight, child: actions),
+            ])
+          : Row(children: [icon, const SizedBox(width: 12), Expanded(child: title), actions]);
+    }),
+  );
 }

@@ -3,6 +3,7 @@ import 'study_session.dart';
 import 'package:flutter/material.dart';
 import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
+import '../theme/studia_theme.dart';
 
 class QuizScreen extends StatefulWidget {
   final List<dynamic> questions;
@@ -268,9 +269,9 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
               padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('주관식 · 사용자 자기평가 기준', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0B1F3B))),
                 Text('완전 정답 ${summary.shortCorrect} / ${summary.shortTotal}문제'),
-                Text('정답 ${summary.shortCorrect}개', style: const TextStyle(color: Colors.green)),
-                Text('부분 정답 ${summary.shortPartial}개', style: const TextStyle(color: Colors.orange)),
-                Text('오답 ${summary.shortIncorrect}개', style: const TextStyle(color: Colors.red)),
+                Text('정답 ${summary.shortCorrect}개', style: const TextStyle(color: StudiaColors.success)),
+                Text('부분 정답 ${summary.shortPartial}개', style: const TextStyle(color: StudiaColors.warning)),
+                Text('오답 ${summary.shortIncorrect}개', style: const TextStyle(color: StudiaColors.error)),
               ]))),
           ])),
         actions: [
@@ -329,7 +330,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                 '${widget.questions.length} 문제',
                 style: const TextStyle(
                   fontSize: 15,
-                  color: Color(0xFF6759BC),
+                  color: Color(0xFF2563EB),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -342,8 +343,8 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
               LinearProgressIndicator(
                 value: (currentIndex + (_currentQuestionComplete ? 1 : 0)) /
                     widget.questions.length,
-                color: const Color(0xFF9185E8),
-                backgroundColor: const Color(0xFFEAE6FA),
+                color: const Color(0xFF2563EB),
+                backgroundColor: const Color(0xFFEAF2FF),
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -353,7 +354,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
               Text(
                 isMultipleChoice ? '객관식 문제' : '주관식 문제',
                 style: const TextStyle(
-                  color: Color(0xFF6759BC),
+                  color: Color(0xFF2563EB),
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -385,13 +386,13 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                     children: options.map<Widget>((option) {
                       return Card(
                         color: selectedAnswer == option
-                            ? const Color(0xFFF1EEFF)
+                            ? const Color(0xFFEAF2FF)
                             : null,
                         child: RadioListTile<String>(
                           title: Text(option),
                           value: option,
                           enabled: !isAnswered,
-                          activeColor: const Color(0xFF9185E8),
+                          activeColor: const Color(0xFF2563EB),
                         ),
                       );
                     }).toList(),
@@ -417,7 +418,7 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1EEFF),
+                    color: const Color(0xFFEAF2FF),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
@@ -430,8 +431,8 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: isCorrect
-                                ? Colors.green
-                                : Colors.red,
+                                ? StudiaColors.success
+                                : StudiaColors.error,
                           ),
                         )
                       else
@@ -494,18 +495,18 @@ class _QuizScreenState extends State<QuizScreen> with StudySession<QuizScreen> {
                         };
                         final score = assessment.score;
                         return Card(
-                          color: selected ? const Color(0xFFF1EEFF) : null,
+                          color: selected ? const Color(0xFFEAF2FF) : null,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                             side: BorderSide(
-                              color: selected ? const Color(0xFF6759BC) : Colors.transparent,
+                              color: selected ? const Color(0xFF2563EB) : Colors.transparent,
                               width: 2,
                             ),
                           ),
                           child: RadioListTile<SelfAssessment>(
                             value: assessment,
                             enabled: !_savingResult,
-                            activeColor: const Color(0xFF6759BC),
+                            activeColor: const Color(0xFF2563EB),
                             title: Text('${assessment.displayName} · ${score % 1 == 0 ? score.toInt() : score}점'),
                             subtitle: Text(description),
                           ),

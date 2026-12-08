@@ -45,4 +45,19 @@ void main() {
     await tester.pumpWidget(grid(const {'two': '새 과목'}, const {}));
     expect(find.text('변경 과목'), findsNothing);
   });
+
+  testWidgets('보통 화면은 2열이며 확대 글자는 1열로 자동 배치된다', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(360, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Widget build(double scale) => MaterialApp(home: MediaQuery(
+      data: MediaQueryData(size: const Size(360, 700), textScaler: TextScaler.linear(scale)),
+      child: Scaffold(body: HomeSubjectGrid(subjects: const {'a': '운영체제', 'b': '알고리즘'}, counts: const {}, onSelect: (_) {}))));
+    await tester.pumpWidget(build(1));
+    final cards = find.byType(StudiaSubjectCard);
+    expect(tester.getTopLeft(cards.at(0)).dy, tester.getTopLeft(cards.at(1)).dy);
+    expect(tester.getSize(cards.first).height, lessThan(135));
+    await tester.pumpWidget(build(2));
+    expect(tester.getTopLeft(cards.at(1)).dy, greaterThan(tester.getTopLeft(cards.at(0)).dy));
+    expect(tester.takeException(), isNull);
+  });
 }

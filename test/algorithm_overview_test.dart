@@ -55,13 +55,10 @@ void main() {
       await tester.pumpAndSettle();
       final cpu = screen is CpuSchedulingScreen;
       expect(tester.widget<AlgorithmOverviewCard>(find.byType(AlgorithmOverviewCard)).name, cpu ? 'FCFS' : 'FIFO');
-      final dropdown = find.byType(DropdownButtonFormField<CpuAlgorithm>);
-      final selection = cpu ? dropdown : find.byType(DropdownButtonFormField<PageAlgorithm>);
+      final selection = find.text(cpu ? 'SRTF' : 'CLOCK');
       await tester.ensureVisible(selection);
       await tester.pumpAndSettle();
       await tester.tap(selection);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(cpu ? 'SRTF' : 'CLOCK').last);
       await tester.pumpAndSettle();
       final card = tester.widget<AlgorithmOverviewCard>(find.byType(AlgorithmOverviewCard));
       expect(card.name, cpu ? 'SRTF' : 'CLOCK');

@@ -3,8 +3,14 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../services/study_storage.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 import 'recommended_review_screen.dart';
 import 'exam_date_utils.dart';
+
+Color examDDayColor(int? days) => days == null || days < 0
+    ? StudiaColors.textSecondary
+    : days <= 3 ? StudiaColors.error : days <= 7 ? StudiaColors.warning : StudiaColors.accent;
 
 class ExamManagementScreen extends StatefulWidget {
   const ExamManagementScreen({super.key});
@@ -67,7 +73,7 @@ class _ExamDeleteButtonState extends State<ExamDeleteButton> {
   Widget build(BuildContext context) => IconButton(
     tooltip: '시험 일정 삭제',
     onPressed: _busy ? null : _confirmDelete,
-    icon: const Icon(Icons.delete_outline),
+    icon: const Icon(Icons.delete_outline, color: StudiaColors.error),
   );
 }
 
@@ -115,17 +121,29 @@ class _ExamReviewSummaryState extends State<ExamReviewSummary> {
             }
             final remaining = snapshot.data!['remainingWeakCount'] as int;
             final rate = snapshot.data!['resolutionRate'] as num;
+            Widget metric(String label, String value, Color color) => Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
+                const SizedBox(height: 6),
+                Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: color)),
+              ]));
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('남은 취약 문제: $remaining개'),
-                const SizedBox(height: 4),
-                Text('취약 문제 해소율: ${rate.toStringAsFixed(1)}%'),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  metric('남은 취약 문제', '$remaining개', StudiaColors.error),
+                  const SizedBox(width: 12),
+                  metric('취약 문제 해소율', '${rate.toStringAsFixed(1)}%', StudiaColors.success),
+                ]),
+                const SizedBox(height: 12),
+                ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
+                  value: (rate / 100).clamp(0.0, 1.0).toDouble(), minHeight: 8,
+                  backgroundColor: StudiaColors.border, color: StudiaColors.success)),
               ],
             );
           },
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 12),
         FutureBuilder<int>(
           key: ObjectKey(widget.availableCount),
           future: widget.availableCount,
@@ -155,6 +173,9 @@ class _ExamReviewSummaryState extends State<ExamReviewSummary> {
                 Text(text),
                 const SizedBox(height: 8),
                 ElevatedButton(
+                  style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(52),
+                    backgroundColor: StudiaColors.primary, foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                   onPressed: count == 0 || _starting ? null : () async {
                     setState(() => _starting = true);
                     try {
@@ -177,7 +198,7 @@ class _ExamReviewSummaryState extends State<ExamReviewSummary> {
                       if (mounted) setState(() => _starting = false);
                     }
                   },
-                  child: const Text('추천 복습 시작하기'),
+                  child: const Text('추천 복습 시작'),
                 ),
               ],
             );
@@ -325,7 +346,6 @@ class _ReviewSettingsDialogState extends State<ReviewSettingsDialog> {
 }
 
 class _ExamManagementScreenState extends State<ExamManagementScreen> {
-  static const Color _lavender = Color(0xFF8576D8);
   static const Color _ink = Color(0xFF242B50);
 
   
@@ -415,7 +435,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
     return examDDayText(days);
   }
 
-  Future<void> _showAddExamDialog() async {
+  Future<void> _showAddExamDialog({QueryDocumentSnapshot<Map<String, dynamic>>? exam}) async {
     final user = FirebaseAuth.instance.currentUser;
 
     if (user == null) {
@@ -425,10 +445,12 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
       return;
     }
 
-    final titleController = TextEditingController();
-    DateTime? selectedDate;
-    String? selectedSubjectId;
-    final selectedSemesterCode = _selectedSemesterCode;
+    final existing = exam?.data();
+    final titleController = TextEditingController(text: existing?['title']?.toString() ?? '');
+    final savedDate = existing?['examDate'];
+    DateTime? selectedDate = savedDate is Timestamp ? savedDate.toDate() : null;
+    String? selectedSubjectId = existing?['subjectId'] as String?;
+    final selectedSemesterCode = existing?['semesterCode'] as String? ?? _selectedSemesterCode;
 
     try {
         final subjectOptions = <Map<String, String>>[];
@@ -463,7 +485,10 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
         }
         }
 
-      if (!mounted) return;
+      if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+      if (!subjectOptions.any((subject) => subject['semesterCode'] == selectedSemesterCode && subject['subjectId'] == selectedSubjectId)) {
+        selectedSubjectId = null;
+      }
 
       await showDialog<void>(
         context: context,
@@ -471,7 +496,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
           return StatefulBuilder(
             builder: (context, setDialogState) {
               return AlertDialog(
-                title: const Text('시험 일정 추가'),
+                title: Text(exam == null ? '시험 일정 추가' : '시험 일정 수정'),
                 content: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -493,6 +518,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                         DropdownButtonFormField<String>(
                         key: ValueKey(selectedSemesterCode),
                         isExpanded: true,
+                        initialValue: subjectOptions.any((subject) => subject['semesterCode'] == selectedSemesterCode && subject['subjectId'] == selectedSubjectId) ? selectedSubjectId : null,
                         decoration: const InputDecoration(
                             labelText: '수강 과목',
                             border: OutlineInputBorder(),
@@ -520,7 +546,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                         },
                         ),
 
-                      if (subjectOptions.isEmpty)
+                      if (!subjectOptions.any((subject) => subject['semesterCode'] == selectedSemesterCode))
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
                           child: Text(
@@ -579,13 +605,18 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                             .doc(user.uid)
                             .collection('exams');
 
-                        await examsRef.add({
+                        if (FirebaseAuth.instance.currentUser?.uid != user.uid) throw StateError('로그인 사용자가 변경되었습니다.');
+                        final values = <String, dynamic>{
                           'title': titleController.text.trim(),
                           'examDate': Timestamp.fromDate(selectedDate!),
                           'subjectId': selectedSubjectId,
                           'semesterCode': selectedSemesterCode,
-                          'createdAt': FieldValue.serverTimestamp(),
-                        });
+                        };
+                        if (exam == null) {
+                          await examsRef.add({...values, 'createdAt': FieldValue.serverTimestamp()});
+                        } else {
+                          await exam.reference.update(values);
+                        }
 
                         if (!mounted || !dialogContext.mounted) return;
 
@@ -607,7 +638,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                       }
 
                     },
-                    child: const Text('등록'),
+                    child: Text(exam == null ? '등록' : '저장'),
                   ),
                 ],
               );
@@ -634,39 +665,21 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F9FF),
+      backgroundColor: const Color(0xFFF9FAFB),
       appBar: AppBar(
         title: const Text(
-          '시험 일정 관리',
+          '시험 일정',
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            color: _ink,
+            color: Colors.white,
           ),
         ),
-        backgroundColor: const Color(0xFFF9F9FF),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
+      body: SafeArea(child: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              '나의 시험 일정',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              '시험 일정을 등록하고 과목별 복습 계획을 관리해요.',
-              style: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF66708F),
-              ),
-            ),
-            const SizedBox(height: 24),
             Row(
               children: [
                 Expanded(
@@ -721,9 +734,9 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: _showAddExamDialog,
+                onPressed: () => _showAddExamDialog(),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _lavender,
+                  backgroundColor: StudiaColors.primary,
                   foregroundColor: Colors.white,
                 ),
                 child: const Text('+ 시험 일정 추가하기'),
@@ -751,15 +764,11 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                         .snapshots(),
                     builder: (context, snapshot) {
                     if (snapshot.hasError) {
-                        return const Center(
-                        child: Text('시험 일정을 불러오지 못했습니다.'),
-                        );
+                        return Center(child: StudiaError(message: '시험 일정을 불러오지 못했습니다.', onRetry: () => setState(() {})));
                     }
 
                     if (!snapshot.hasData) {
-                        return const Center(
-                        child: CircularProgressIndicator(),
-                        );
+                        return const StudiaLoading();
                     }
 
                     final exams = snapshot.data!.docs.where((exam) {
@@ -768,9 +777,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                     }).toList();
 
                     if (exams.isEmpty) {
-                      return const Center(
-                        child: Text('선택한 조건에 등록된 시험 일정이 없습니다.'),
-                      );
+                      return const StudiaEmpty(message: '선택한 조건에 등록된 시험 일정이 없습니다.');
                     }
 
                     return ListView.builder(
@@ -820,51 +827,30 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                         return Card(
                             color: Colors.white,
                             elevation: 0,
-                            margin: const EdgeInsets.only(bottom: 12),
+                            margin: const EdgeInsets.only(bottom: 16),
                             shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(16), side: const BorderSide(color: StudiaColors.border),
                             ),
                             child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                            ListTile(
-                            contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                            ),
-                            leading: const Icon(
-                                Icons.event_note_rounded,
-                                color: _lavender,
-                                size: 30,
-                            ),
-                            title: Text(
-                                title,
-                                style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: _ink,
-                                ),
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (dDayText != null) Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF0EDFF),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Text(
-                                      dDayText,
-                                      style: const TextStyle(
-                                        color: _lavender,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ExamDeleteButton(
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                if (dDayText != null) Text(dDayText, style: TextStyle(
+                                  fontSize: 28, fontWeight: FontWeight.w700,
+                                  color: examDDayColor(daysUntilExam))),
+                                const SizedBox(height: 6),
+                                Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _ink)),
+                                const SizedBox(height: 6),
+                                Text('시험 날짜: $dateText', style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
+                                FutureBuilder<String>(future: subjectName, builder: (context, snapshot) => Text(
+                                  '${_semesterText(semesterCode)} · ${snapshot.data ?? "과목 조회 중..."}',
+                                  style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary))),
+                                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                                  IconButton(tooltip: '시험 일정 수정', onPressed: () => _showAddExamDialog(exam: exam),
+                                    icon: const Icon(Icons.edit_outlined, color: StudiaColors.textSecondary)),
+                                  ExamDeleteButton(
                                   key: ValueKey('${user.uid}/${exam.id}'),
                                   title: title,
                                   delete: () async {
@@ -873,26 +859,8 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                                     }
                                     await exam.reference.delete();
                                   },
-                                ),
-                              ],
-                            ),
-                            subtitle: Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('시험 날짜: $dateText'),
-                                    const SizedBox(height: 4),
-                                    FutureBuilder<String>(
-                                      future: subjectName,
-                                      builder: (context, snapshot) => Text(
-                                        '${_semesterText(semesterCode)} · '
-                                        '${snapshot.data ?? "과목 조회 중..."}',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ),
+                                )]),
+                              ]),
                             ),
                             const Divider(height: 1),
                             Padding(
@@ -981,7 +949,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
 
           ],
         ),
-      ),
+      )),
     );
   }
 }

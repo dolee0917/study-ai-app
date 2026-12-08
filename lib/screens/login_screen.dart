@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'signup_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -17,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool isLoading = false;
 
 Future<void> login() async {
+  if (isLoading) return;
   final email = emailController.text.trim();
   final password = passwordController.text;
 
@@ -88,37 +91,35 @@ Future<void> login() async {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F7FF),
+      backgroundColor: const Color(0xFFF9FAFB),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(
-                  Icons.auto_stories_rounded,
-                  size: 70,
-                  color: Color(0xFF9185E8),
-                ),
+                Center(child: Container(width: 72, height: 72,
+                  decoration: BoxDecoration(color: StudiaColors.primary, borderRadius: BorderRadius.circular(20)),
+                  child: const Icon(Icons.auto_stories_rounded, size: 40, color: Colors.white))),
 
                 const SizedBox(height: 20),
 
                 const Text(
-                  'Study AI',
+                  'Studia',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF51469A),
+                    color: Color(0xFF0B1F3B),
                   ),
                 ),
 
                 const SizedBox(height: 8),
 
                 const Text(
-                  '나만의 AI 학습 도우미',
+                  '나만의 AI 학습 파트너',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 15,
@@ -126,11 +127,15 @@ Future<void> login() async {
                   ),
                 ),
 
-                const SizedBox(height: 45),
+                const SizedBox(height: 24),
+                const Text('로그인', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: StudiaColors.textPrimary)),
+                const SizedBox(height: 16),
 
                 TextField(
                   controller: emailController,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
                   decoration: InputDecoration(
                     labelText: '이메일',
                     prefixIcon: const Icon(Icons.email_outlined),
@@ -140,15 +145,20 @@ Future<void> login() async {
                   ),
                 ),
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 TextField(
                   controller: passwordController,
                   obscureText: obscurePassword,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) { if (!isLoading) login(); },
                   decoration: InputDecoration(
                     labelText: '비밀번호',
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
+                      tooltip: obscurePassword ? '비밀번호 표시' : '비밀번호 숨기기',
                       icon: Icon(
                         obscurePassword
                             ? Icons.visibility_off
@@ -169,23 +179,17 @@ Future<void> login() async {
                 const SizedBox(height: 28),
 
                 SizedBox(
-                  height: 52,
+                  width: double.infinity,
                   child: ElevatedButton(
                     onPressed: isLoading ? null : login,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF9185E8),
-                      foregroundColor: Colors.white,
-                    ),
-                    child: const Text(
-                      '로그인',
-                      style: TextStyle(fontSize: 17),
-                    ),
+                    style: StudiaButtonStyles.primary,
+                    child: isLoading ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('로그인'),
                   ),
                 ),
 
                 const SizedBox(height: 16),
 
-                TextButton(
+                OutlinedButton(
                     onPressed: () {
                         Navigator.push(
                         context,
@@ -194,7 +198,8 @@ Future<void> login() async {
                         ),
                         );
                     },
-                    child: const Text('계정이 없으신가요? 회원가입'),
+                    style: StudiaButtonStyles.secondary.copyWith(backgroundColor: const WidgetStatePropertyAll(Colors.white)),
+                    child: const Text('회원가입'),
                 ),
               ],
             ),

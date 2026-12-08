@@ -49,9 +49,10 @@ void main() {
       onStart: (count) async { started = count; },
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('남은 취약 문제: 0개'), findsOneWidget);
+    expect(find.text('남은 취약 문제'), findsOneWidget);
+    expect(find.text('0개'), findsOneWidget);
     expect(find.text('오늘의 추천 복습: 3문제'), findsOneWidget);
-    await tester.tap(find.text('추천 복습 시작하기'));
+    await tester.tap(find.text('추천 복습 시작'));
     await tester.pumpAndSettle();
     expect(find.text('맞춤 복습 설정'), findsOneWidget);
     await tester.tap(find.text('기존 추천 복습 시작'));
@@ -130,7 +131,7 @@ void main() {
       onStart: (_) async {}, onStartCustom: (questions) async { started = questions; },
     ))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('추천 복습 시작하기'));
+    await tester.tap(find.text('추천 복습 시작'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('맞춤 복습 시작'));
     await tester.pump();
@@ -180,7 +181,7 @@ void main() {
       onStart: (_) async {}, onStartCustom: (_) async {},
     ))));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('추천 복습 시작하기'));
+    await tester.tap(find.text('추천 복습 시작'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButtonFormField<String>));
     await tester.pumpAndSettle();
@@ -235,8 +236,11 @@ void main() {
     newStats.complete({'remainingWeakCount': 1, 'resolutionRate': 50.0});
     newCount.complete(2);
     await tester.pumpAndSettle();
-    expect(find.text('남은 취약 문제: 1개'), findsOneWidget);
-    expect(find.text('취약 문제 해소율: 50.0%'), findsOneWidget);
+    expect(find.text('남은 취약 문제'), findsOneWidget);
+    expect(find.text('1개'), findsOneWidget);
+    expect(find.text('취약 문제 해소율'), findsOneWidget);
+    expect(find.text('50.0%'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 0.5);
     expect(find.text('오늘의 추천 복습: 2문제'), findsOneWidget);
   });
 }

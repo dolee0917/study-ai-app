@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/studia_theme.dart';
 
 class StudiaTabShell extends StatefulWidget {
   const StudiaTabShell({super.key, required this.pages});
@@ -22,16 +23,16 @@ class _StudiaTabShellState extends State<StudiaTabShell> {
         for (var i = 0; i < labels.length; i++)
           visited.contains(i) ? Builder(builder: widget.pages[i]) : const SizedBox.shrink(),
       ]),
-      bottomNavigationBar: ColoredBox(color: const Color(0xFF0B1F3B),
+      bottomNavigationBar: ColoredBox(color: StudiaColors.primary,
         child: SafeArea(top: false, child: SizedBox(height: 64, child: Row(
           children: [for (var i = 0; i < labels.length; i++) Expanded(
             child: InkWell(onTap: () => setState(() { selected = i; visited.add(i); }),
               child: Semantics(button: true, selected: selected == i, label: labels[i],
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(icons[i], size: 24, color: selected == i ? const Color(0xFF60A5FA) : Colors.white),
+                  Icon(icons[i], size: 24, color: selected == i ? StudiaColors.selectedNav : Colors.white),
                   const SizedBox(height: 4),
                   Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: selected == i ? const Color(0xFF60A5FA) : Colors.white)),
+                    style: TextStyle(fontSize: 11, color: selected == i ? StudiaColors.selectedNav : Colors.white)),
                 ]))))],
         )))),
     );

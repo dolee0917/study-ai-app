@@ -74,4 +74,29 @@ void main() {
     expect(find.text('트리'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('15개 실습 메뉴는 각각 하위 실습 화면으로 이동한다', (tester) async {
+    var visited = 0;
+    for (final subject in engineeringSubjects) {
+      for (var i = 0; i < subject.topics.length; i++) {
+        await tester.pumpWidget(MaterialApp(home: EngineeringSubjectScreen(subject: subject)));
+        await tester.pumpAndSettle();
+        final target = subject.name == '운영체제'
+            ? find.widgetWithText(TextButton, '실습 시작').at(i)
+            : find.text(subject.topics[i].name);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(find.byType(EngineeringSubjectScreen), findsNothing);
+        expect(find.byType(AppBar), findsOneWidget);
+        expect(find.byType(NavigationBar), findsNothing);
+        expect(tester.takeException(), isNull);
+        visited++;
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(visited, 15);
+  });
 }

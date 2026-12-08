@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
+import '../theme/studia_theme.dart';
 import 'quiz_screen.dart';
 import 'study_session.dart';
 
@@ -96,24 +97,21 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
             ),
         ),
         ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              fileName,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-          ),
-          Expanded(
-            child: answers.isEmpty
-                ? const Center(
-                    child: Text('저장된 문제 기록이 없습니다.'),
-                    )
+      body: answers.isEmpty
+                ? ListView(padding: const EdgeInsets.all(16), children: [
+                    Text(fileName, style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 24),
+                    const Center(child: Text('저장된 문제 기록이 없습니다.')),
+                  ])
                 : ListView.builder(
                     padding: const EdgeInsets.all(16),
-                    itemCount: answers.length,
+                    itemCount: answers.length + 1,
                     itemBuilder: (context, index) {
+                        if (index == 0) { return Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(fileName, style: Theme.of(context).textTheme.titleLarge),
+                        ); }
+                        index -= 1;
                         final answer = Map<String, dynamic>.from(
                         answers[index] as Map,
                         );
@@ -143,10 +141,10 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                             ? null
                             : SelfAssessment.parse(answer['selfAssessment']);
                         final assessmentColor = switch (assessment) {
-                          SelfAssessment.correct => Colors.green,
-                          SelfAssessment.partial => Colors.orange,
-                          SelfAssessment.incorrect => Colors.red,
-                          null => Colors.grey,
+                          SelfAssessment.correct => StudiaColors.success,
+                          SelfAssessment.partial => StudiaColors.warning,
+                          SelfAssessment.incorrect => StudiaColors.error,
+                          null => StudiaColors.textSecondary,
                         };
 
                         return Card(
@@ -160,7 +158,7 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                 '문제 ${index + 1}',
                                 style: const TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: Color(0xFF8576D8),
+                                    color: Color(0xFF2563EB),
                                 ),
                                 ),
                                 const SizedBox(height: 8),
@@ -198,7 +196,7 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                                     children: [
                                     Icon(
                                         isCorrect ? Icons.check_circle : Icons.cancel,
-                                        color: isCorrect ? Colors.green : Colors.red,
+                                        color: isCorrect ? StudiaColors.success : StudiaColors.error,
                                         size: 20,
                                     ),
                                     const SizedBox(width: 6),
@@ -234,9 +232,6 @@ class _QuizHistoryDetailScreenState extends State<QuizHistoryDetailScreen>
                         );
                     },
                     ),
-            ),
-        ],
-      ),
     );
   }
 }

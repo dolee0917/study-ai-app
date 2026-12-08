@@ -76,7 +76,7 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with 
             appBar: AppBar(title: const Text('오늘의 추천 복습 완료!')),
             body: SafeArea(
               child: Center(
-                child: Padding(
+                child: SingleChildScrollView(child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -91,7 +91,7 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with 
                         '정답률: ${accuracy.toStringAsFixed(1)}%',
                         style: const TextStyle(
                           fontSize: 24, fontWeight: FontWeight.bold,
-                          color: Color(0xFF6F63B5),
+                          color: Color(0xFF2563EB),
                         ),
                       ),
                       const SizedBox(height: 24),
@@ -101,7 +101,7 @@ class _RecommendedReviewScreenState extends State<RecommendedReviewScreen> with 
                       ),
                     ],
                   ),
-                ),
+                )),
               ),
             ),
           );

@@ -4,14 +4,22 @@ import '../models/self_assessment.dart';
 import '../services/study_storage.dart';
 import 'wrong_answer_retry_screen.dart';
 import '../services/question_identity.dart';
+import '../theme/studia_theme.dart';
+import '../widgets/studia_components.dart';
 
 
 class WrongAnswerScreen extends StatefulWidget {
+  final bool embedded;
+  final int refreshRevision;
+  final VoidCallback? onDataChanged;
   final String? subjectId;
   final String? semesterCode;
 
   const WrongAnswerScreen({
     super.key,
+    this.embedded = false,
+    this.refreshRevision = 0,
+    this.onDataChanged,
     this.subjectId,
     this.semesterCode,
   });
@@ -24,6 +32,17 @@ class WrongAnswerScreen extends StatefulWidget {
 
 class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession<WrongAnswerScreen> {
   late Future<List<Map<String, dynamic>>> wrongAnswersFuture;
+  late Future<Map<String, dynamic>> statsFuture;
+
+  Future<Map<String, dynamic>> _loadStats() async {
+    try {
+      return await (widget.subjectId != null && widget.semesterCode != null
+          ? StudyStorage.getSubjectWeakQuestionStats(semesterCode: widget.semesterCode!, subjectId: widget.subjectId!)
+          : StudyStorage.getWeakQuestionResolutionStats());
+    } catch (_) {
+      return {'error': true};
+    }
+  }
 
     String formatStudyDateTime(dynamic value) {
     if (value == null || value.toString().isEmpty) {
@@ -52,6 +71,22 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
   void initState() {
     super.initState();
     wrongAnswersFuture = loadWrongAnswers();
+    statsFuture = _loadStats();
+  }
+
+  @override
+  void didUpdateWidget(covariant WrongAnswerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) {
+      wrongAnswersFuture = loadWrongAnswers();
+      statsFuture = _loadStats();
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (!sessionValid) return;
+    setState(() { wrongAnswersFuture = loadWrongAnswers(); statsFuture = _loadStats(); });
+    try { await Future.wait([wrongAnswersFuture, statsFuture]); } catch (_) { /* FutureBuilders show errors. */ }
   }
 
   // 저장된 복습 결과에서 오답만 추출
@@ -82,7 +117,8 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
       final latest = answers.first;
       if (latest['type'] == 'multiple_choice' && (streaks[group.key] ?? 0) >= 2) continue;
       final matching = snapshot.candidates.where((candidate) => snapshot.index.resolve(candidate).key == group.key).toList();
-      wrongAnswers.add({...?matching.firstOrNull, ...latest});
+      final status = analysis.where((entry) => entry['identityKey'] == group.key).firstOrNull;
+      wrongAnswers.add({...?matching.firstOrNull, ...latest, if (status != null) 'weakStatus': status['status']});
     }
     return wrongAnswers;
   }
@@ -93,49 +129,55 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
   @override
   Widget build(BuildContext context) {
     if (!sessionValid) return sessionExpired();
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('오답 노트'),
-        centerTitle: true,
-      ),
-      body: SafeArea(
-        child: FutureBuilder<List<Map<String, dynamic>>>(
+    final content = FutureBuilder<List<Map<String, dynamic>>>(
           future: wrongAnswersFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState ==
                 ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(),
-              );
+              return const StudiaLoading();
             }
 
             if (snapshot.hasError) {
-              return const Center(
-                child: Text('오답 기록을 불러오지 못했습니다.'),
-              );
+              return Center(child: StudiaError(message: '오답 기록을 불러오지 못했습니다.', onRetry: _refresh));
             }
 
             final wrongAnswers = snapshot.data ?? [];
 
-            if (wrongAnswers.isEmpty) {
-              return const Center(
-                child: Text(
-                  '저장된 오답이 없습니다.',
-                  textAlign: TextAlign.center,
-                ),
-              );
-            }
-
-            return ListView.builder(
+            return RefreshIndicator(onRefresh: _refresh, child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
-              itemCount: wrongAnswers.length,
+              itemCount: wrongAnswers.isEmpty ? 2 : wrongAnswers.length + 1,
               itemBuilder: (context, index) {
-                final answer = wrongAnswers[index];
+                if (index == 0) {
+                  return FutureBuilder<Map<String, dynamic>>(
+                    future: statsFuture,
+                    builder: (context, stats) {
+                      if (stats.hasError || stats.data?['error'] == true) return Center(child: StudiaError(message: '취약 문제 현황을 불러오지 못했습니다.', onRetry: _refresh));
+                      if (!stats.hasData) return const StudiaLoading();
+                      final data = stats.data;
+                      Widget metric(String label, String value, Color color) => Expanded(child: Card(child: Padding(
+                        padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: color)),
+                          Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                        ]))));
+                      return Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [
+                        metric('남은 취약 문제', data == null ? '—' : '${data['remainingWeakCount']}', const Color(0xFFB91C1C)),
+                        const SizedBox(width: 12),
+                        metric('취약 문제 해소율', data == null ? '—' : '${(data['resolutionRate'] as num).toStringAsFixed(0)}%', const Color(0xFF15803D)),
+                      ]));
+                    },
+                  );
+                }
+                if (wrongAnswers.isEmpty) return const StudiaEmpty(message: '저장된 오답이 없습니다.');
+                final answer = wrongAnswers[index - 1];
                 final isShortAnswer = answer['type'] == 'short_answer';
                 final assessment = SelfAssessment.parse(answer['selfAssessment']);
                 final keyPoints = StudyStorage.normalizeKeyPoints(answer['keyPoints'], type: answer['type']);
 
                 return Card(
+                  color: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: StudiaColors.border)),
                   margin: const EdgeInsets.only(bottom: 12),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -144,10 +186,10 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                           CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '오답 ${index + 1}',
+                          '${isShortAnswer ? '주관식' : '객관식'}${answer['weakStatus'] == null ? '' : ' · ${answer['weakStatus']}'}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF9185E8),
+                            color: Color(0xFF2563EB),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -155,76 +197,26 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                             ? '주관식 자기평가: ${assessment?.displayName ?? '평가 기록 없음'}'
                             : '객관식 자동 채점: 오답',
                           style: TextStyle(color: isShortAnswer && assessment == SelfAssessment.partial
-                              ? Colors.orange : Colors.red)),
+                              ? StudiaColors.warning : StudiaColors.error)),
                         const SizedBox(height: 8),
                         Text(
                           answer['question']?.toString() ?? '',
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
+                            height: 1.5,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '내 답안: ${answer['userAnswer'] ?? ''}',
-                          style: const TextStyle(
-                            color: Colors.redAccent,
-                          ),
-                        ),
-                        const SizedBox(height: 6),                       
-                        Text(
-                        '${isShortAnswer ? '모범 답안' : '정답'}: ${answer['correctAnswer'] ?? ''}',
-                        style: const TextStyle(
-                            color: Colors.green,
-                        ),
-                        ),
-
-                        if (keyPoints.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          const Text('핵심 정답 요소', style: TextStyle(fontWeight: FontWeight.bold)),
-                          for (final point in keyPoints) Text('• $point'),
+                        if ((answer['concept']?.toString() ?? '').isNotEmpty || (answer['subConcept']?.toString() ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text('개념: ${[answer['concept'], answer['subConcept']].where((v) => v != null && v.toString().isNotEmpty).join(' · ')}',
+                            style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
                         ],
-
-                        // AI가 생성한 문제 해설
-                        if ((answer['explanation']?.toString() ?? '').isNotEmpty) ...[
-                        const SizedBox(height: 12),
-
-                        Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                            color: const Color(0xFFF3F0FF),
-                            borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                                const Text(
-                                'AI 문제 해설',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF6F63B5),
-                                ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                answer['explanation'].toString(),
-                                style: const TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.black87,
-                                ),
-                                ),
-                            ],
-                            ),
-                        ),
-                        ],
-
-
                         const SizedBox(height: 12),
                         Text(
                           '학습 자료: ${answer['fileName']}',
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             color: Colors.grey,
                           ),
                         ),
@@ -242,21 +234,87 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                             Flexible(child: Text(
                               '풀이 일시: ${formatStudyDateTime(answer['createdAt'])}',
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: Colors.grey,
                               ),
                             )),
                           ],
                         ),
-                                                
+
                         const SizedBox(height: 16),
 
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          shape: const Border(), collapsedShape: const Border(),
+                          title: const Text('정답 및 해설', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF2563EB))),
+                          children: [Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          '내 답안: ${answer['userAnswer'] ?? ''}',
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 15, height: 1.65,
+                          ),
+                        ),
+                        const SizedBox(height: 6),                       
+                        Text(
+                        '${isShortAnswer ? '모범 답안' : '정답'}: ${answer['correctAnswer'] ?? ''}',
+                        style: const TextStyle(
+                            color: Colors.green,
+                            fontSize: 15, height: 1.65,
+                        ),
+                        ),
+
+                        if (keyPoints.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          const Text('핵심 정답 요소', style: TextStyle(fontWeight: FontWeight.bold)),
+                          for (final point in keyPoints) Text('• $point'),
+                        ],
+
+                        // AI가 생성한 문제 해설
+                        if ((answer['explanation']?.toString() ?? '').isNotEmpty) ...[
+                        const SizedBox(height: 12),
+
+                        Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                            color: const Color(0xFFEAF2FF),
+                            borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                                const Text(
+                                'AI 문제 해설',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF2563EB),
+                                ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                answer['explanation'].toString(),
+                                style: const TextStyle(
+                                    fontSize: 15, height: 1.65,
+                                    color: Colors.black87,
+                                ),
+                                ),
+                            ],
+                            ),
+                        ),
+                        ],
+
+
+                          ])],
+                        ),
+                        const SizedBox(height: 12),
                         // 주관식과 보기가 저장된 객관식을 다시 풀 수 있다.
                         if (isShortAnswer || (answer['options'] is List &&
                             (answer['options'] as List).isNotEmpty))
                         SizedBox(
                             width: double.infinity,
-                            child: OutlinedButton.icon(                            
+                            child: FilledButton.icon(
+                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52), backgroundColor: const Color(0xFF0B1F3B)),
                               onPressed: () async {
                                 if (!sessionValid) return;
                                 await Navigator.push(
@@ -272,7 +330,9 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
 
                                 setState(() {
                                   wrongAnswersFuture = loadWrongAnswers();
+                                  statsFuture = _loadStats();
                                 });
+                                widget.onDataChanged?.call();
                               },
 
                             icon: const Icon(Icons.refresh),
@@ -285,10 +345,10 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                   ),
                 );
               },
-            );
+            ));
           },
-        ),
-      ),
-    );
+        );
+    if (widget.embedded) return content;
+    return Scaffold(appBar: AppBar(title: const Text('오답 노트'), actions: [IconButton(onPressed: _refresh, tooltip: '오답 노트 새로고침', icon: const Icon(Icons.refresh))]), body: SafeArea(child: content));
   }
 }
