@@ -3,6 +3,8 @@ import '../models/instruction_pipeline.dart';
 import '../services/instruction_pipeline_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 const pipelineStageColors = <String, Color>{'IF': Color(0xFFDBEAFE), 'ID': Color(0xFFCCFBF1), 'EX': Color(0xFFEDE9FE), 'MEM': Color(0xFFFFEDD5), 'WB': Color(0xFFDCFCE7)};
 class InstructionPipelineScreen extends StatefulWidget {
@@ -76,6 +78,7 @@ class _PipelineRunner extends StatelessWidget {
         Text('속도 향상 ${result.speedup.toStringAsFixed(2)}배'),
         const SizedBox(height: 12), const Text('비파이프라인'), const LinearProgressIndicator(value: 1, minHeight: 20, color: archNavy),
         const Text('파이프라인'), LinearProgressIndicator(value: result.pipelineCycles / result.nonPipelineCycles, minHeight: 20, color: archBlue),
-        const SizedBox(height: 12), const Text('이상적 모델입니다. 데이터·제어·구조적 해저드, 포워딩과 분기 예측은 포함하지 않습니다.')])
+        const SizedBox(height: 12), const Text('이상적 모델입니다. 데이터·제어·구조적 해저드, 포워딩과 분기 예측은 포함하지 않습니다.')]),
+      const SizedBox(height: 16), PracticeExplanationCard(request: pipelineExplanationRequest(result)),
     ]))));
 }

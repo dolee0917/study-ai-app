@@ -4,6 +4,8 @@ import '../models/subnetting.dart';
 import '../services/subnetting_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 import '../widgets/network_bits.dart';
 
 class SubnettingScreen extends StatefulWidget {
@@ -58,6 +60,7 @@ class _SubnetResultScreen extends StatelessWidget {
         row('브로드캐스트', result.broadcast == null ? '없음' : ipv4String(result.broadcast!)), row('첫 호스트', ipv4String(result.firstHost!)), row('마지막 호스트', ipv4String(result.lastHost!)),
         Row(children: [Expanded(child: Text('전체 주소\n${result.total}')), Expanded(child: Text('사용 가능 호스트\n${result.hosts}'))]),
         Text(result.prefix == 31 ? '/31은 점대점 링크 모델을 적용합니다.' : result.prefix == 32 ? '/32는 단일 호스트 경로입니다.' : '일반적인 계산 모델이며 실제 할당 가능 여부는 별도입니다.')]),
+      const SizedBox(height: 16), PracticeExplanationCard(request: subnetExplanationRequest(result)),
     ])));
   }
 }

@@ -3,6 +3,8 @@ import '../models/cache_simulation.dart';
 import '../services/cache_simulation_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class CacheSimulationScreen extends StatefulWidget {
   const CacheSimulationScreen({super.key});
@@ -85,7 +87,8 @@ class _CacheRunner extends StatelessWidget {
       archCard([Text('사상 방식 비교 · 집합 연관 $ways-way', style: archTitle), for (final r in comparison) ...[
         Text('${switch (r.mapping) { CacheMapping.direct => '직접 사상', CacheMapping.fullyAssociative => '완전 연관', CacheMapping.setAssociative => '집합 연관' }} ${(r.hitRate*100).toStringAsFixed(1)}%'),
         ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(minHeight: 20, value: r.hitRate,
-          color: r.hitRate == comparison.map((e) => e.hitRate).reduce((a,b) => a > b ? a : b) ? archBlue : const Color(0xFF94A3B8), backgroundColor: const Color(0xFFEAF2FF))), const SizedBox(height: 12)]])
+          color: r.hitRate == comparison.map((e) => e.hitRate).reduce((a,b) => a > b ? a : b) ? archBlue : const Color(0xFF94A3B8), backgroundColor: const Color(0xFFEAF2FF))), const SizedBox(height: 12)]]),
+      const SizedBox(height: 16), PracticeExplanationCard(request: cacheExplanationRequest(result, blocks, comparison)),
     ]))));
 }
 

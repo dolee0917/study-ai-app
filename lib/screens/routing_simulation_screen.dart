@@ -5,6 +5,8 @@ import '../services/shortest_path_engine.dart';
 import '../services/routing_simulation_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 import '../widgets/routing_graph.dart';
 
 enum _RoutingMode { linkState, distanceVector }
@@ -126,7 +128,7 @@ class _RoutingRunnerState extends State<_RoutingRunner> {
             if (!isLs) Text(dv.converged ? '${dv.last.round}라운드에서 수렴' : '${dv.last.round}라운드 제한 도달 · 미수렴'),
             const SizedBox(height: 12), const Text('Link State / Distance Vector 최종 비용 비교'),
             for (var i = 0; i < ls.count; i++) Text('${nodeName(i)}: ${ls.last.distances[i] ?? '∞'} / ${dv.last.costs[ls.start][i] ?? '∞'}'),
-          ])
+          ]), const SizedBox(height: 16), PracticeExplanationCard(request: routingExplanationRequest(ls, dv, isLs, path))
         ])));
       });
   }

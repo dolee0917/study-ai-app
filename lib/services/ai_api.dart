@@ -50,7 +50,14 @@ class AiApiClient {
   Future<http.Response> generateQuiz(String text, StudyAuthSnapshot snapshot) =>
       _post('generate-quiz', text, snapshot);
 
-  Future<http.Response> _post(String path, String text, StudyAuthSnapshot snapshot) async {
+  Future<http.Response> explainPractice(
+          Map<String, Object?> data, StudyAuthSnapshot snapshot) =>
+      _postJson('practice/explain', data, snapshot);
+
+  Future<http.Response> _post(String path, String text, StudyAuthSnapshot snapshot) =>
+      _postJson(path, {'text': text.length > 30000 ? text.substring(0, 30000) : text}, snapshot);
+
+  Future<http.Response> _postJson(String path, Map<String, Object?> data, StudyAuthSnapshot snapshot) async {
     final user = _currentUser();
     if (user == null) {
       if (kDebugMode) debugPrint('[AiApi] ID token: failed (no user)');
@@ -87,7 +94,7 @@ class AiApiClient {
     }
     final uri = AiApiConfig.endpoint(baseUrl ?? AiApiConfig.baseUrl(), path);
     if (kDebugMode) debugPrint('[AiApi] URL: $uri');
-    final body = jsonEncode({'text': text.length > 30000 ? text.substring(0, 30000) : text});
+    final body = jsonEncode(data);
     Future<http.Response> send(String idToken) async {
       checkSession();
       if (kDebugMode) debugPrint('[AiApi] HTTP request: started');

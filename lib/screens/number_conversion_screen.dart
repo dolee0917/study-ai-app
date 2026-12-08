@@ -4,6 +4,8 @@ import '../models/number_conversion.dart';
 import '../services/number_conversion_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class NumberConversionScreen extends StatefulWidget {
   const NumberConversionScreen({super.key});
@@ -81,7 +83,8 @@ class _NumberRunner extends StatelessWidget {
       resultBuilder: (_) => Scaffold(backgroundColor: archBg, appBar: archAppBar('변환 결과'), body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         for (final entry in {2:'BIN', 8:'OCT', 10:'DEC', 16:'HEX'}.entries) ...[
           archCard([Text(entry.value, style: archTitle), SelectableText(result.inBase(entry.key)),
-            TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: result.inBase(entry.key))), icon: const Icon(Icons.copy), label: const Text('복사'))]), const SizedBox(height: 16)]
+            TextButton.icon(onPressed: () => Clipboard.setData(ClipboardData(text: result.inBase(entry.key))), icon: const Icon(Icons.copy), label: const Text('복사'))]), const SizedBox(height: 16)],
+        PracticeExplanationCard(request: numberExplanationRequest(result)),
       ]))));
   }
 }

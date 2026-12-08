@@ -5,6 +5,8 @@ import '../services/search_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/algorithm_practice_visuals.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class SearchPracticeScreen extends StatefulWidget {
   const SearchPracticeScreen({super.key});
@@ -43,6 +45,8 @@ class _SearchPracticeScreenState extends State<SearchPracticeScreen> {
           archCard([const Text('비교 횟수', style: archTitle), if (sorted(values)) ...[
             for (final a in SearchAlgorithm.values) Text('${a == SearchAlgorithm.linear ? '순차' : '이진'}: ${simulateSearch(values, t, a).steps.length}회')
           ] else const Text('배열이 정렬되지 않아 이진 탐색과 비교할 수 없습니다.')]),
+          const SizedBox(height: 16), PracticeExplanationCard(request: searchExplanationRequest(r,
+            sorted(values) ? [for (final a in SearchAlgorithm.values) simulateSearch(values, t, a)] : [])),
         ]))))));
     } on FormatException catch (e) { setState(() => error = e.message); }
   }

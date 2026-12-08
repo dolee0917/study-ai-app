@@ -73,6 +73,18 @@ void main() {
     }
   });
 
+  test('practice explanation sends structured data with the existing authentication', () async {
+    const payload = <String, Object?>{'practiceType': 'search', 'inputs': {'target': 1}};
+    await http.runWithClient(() async {
+      await client().explainPractice(payload, snapshot);
+    }, () => MockClient((request) async {
+      expect(request.url.path, '/base/practice/explain');
+      expect(request.headers['authorization'], 'Bearer initial');
+      expect(jsonDecode(request.body), payload);
+      return http.Response('{}', 200);
+    }));
+  });
+
   test('missing user or failed token never sends a request', () async {
     var calls = 0;
     await http.runWithClient(() async {

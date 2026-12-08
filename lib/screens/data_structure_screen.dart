@@ -8,6 +8,8 @@ import '../services/bst_practice_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
 import '../widgets/data_structure_visuals.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 enum StructureKind { stack, queue, linkedList, bst }
 class DataStructureScreen extends StatefulWidget {
@@ -67,6 +69,7 @@ class _StructureSession extends StatefulWidget {
   State<_StructureSession> createState() => _StructureSessionState();
 }
 class _StructureSessionState extends State<_StructureSession> {
+  final explanationStore = PracticeExplanationStore();
   late Object actual;
   final value = TextEditingController(), indexInput = TextEditingController();
   final history = <String>[];
@@ -75,8 +78,10 @@ class _StructureSessionState extends State<_StructureSession> {
   List<StructureStep<dynamic>> steps = [];
   Timer? timer;
   String? error;
+  Map<String, Object?>? explanationRequest;
   String selectedTreeAction = '삽입';
   bool get ready => steps.isEmpty || index == steps.length - 1;
+  void clearExplanation() { explanationStore.clear(); setState(() => explanationRequest = null); }
   @override
   void initState() { super.initState(); actual = widget.initial; }
   void stop() { timer?.cancel(); timer = null; }
@@ -99,7 +104,13 @@ class _StructureSessionState extends State<_StructureSession> {
         StructureKind.linkedList => linkedOperation(actual as LinkedState, action, value: number, index: position),
         StructureKind.bst => treeOperation(actual as TreeState, action, value: number),
       };
+      explanationStore.clear();
+      final request = structureExplanationRequest(switch (widget.kind) {
+        StructureKind.stack => 'stack', StructureKind.queue => 'queue',
+        StructureKind.linkedList => 'linked_list', StructureKind.bst => 'bst',
+      }, action, actual, operation, number, position);
       stop(); setState(() { actual = operation.steps.last.state; steps = operation.steps; index = 0; error = null; lastSuccess = operation.success;
+        explanationRequest = request;
         if (operation.success) { successes++; } else { failures++; }
         history.add('${operation.steps.last.operation}: ${operation.steps.last.reason}'); });
     } on FormatException catch (e) { setState(() => error = e.message); }
@@ -109,7 +120,7 @@ class _StructureSessionState extends State<_StructureSession> {
     if (ready) return;
     setState(() { timer = Timer.periodic(const Duration(milliseconds: 800), (_) { if (!mounted) { stop(); return; } setState(() { index++; if (ready) stop(); }); }); });
   }
-  void reset() { stop(); setState(() { actual = widget.initial is StackState ? createStack((widget.initial as StackState).capacity) : widget.initial is QueueState ? createQueue((widget.initial as QueueState).capacity, (widget.initial as QueueState).mode) : widget.initial is LinkedState ? LinkedState([], 0) : const TreeState(null,0); steps = []; history.clear(); successes = 0; failures = 0; index = 0; }); }
+  void reset() { stop(); setState(() { actual = widget.initial is StackState ? createStack((widget.initial as StackState).capacity) : widget.initial is QueueState ? createQueue((widget.initial as QueueState).capacity, (widget.initial as QueueState).mode) : widget.initial is LinkedState ? LinkedState([], 0) : const TreeState(null,0); steps = []; history.clear(); successes = 0; failures = 0; index = 0; explanationRequest = null; }); }
   @override
   Widget build(BuildContext context) {
     final snapshot = steps.isEmpty ? actual : steps[index].state as Object;
@@ -126,14 +137,14 @@ class _StructureSessionState extends State<_StructureSession> {
           const Text('기본 연산'),
           Wrap(spacing: 8, children: [for (final action in ['삽입', '삭제', '탐색'])
             ChoiceChip(label: Text(action), selected: selectedTreeAction == action,
-              onSelected: ready ? (_) => setState(() { selectedTreeAction = action; error = null; }) : null)]),
+              onSelected: ready ? (_) { clearExplanation(); setState(() { selectedTreeAction = action; error = null; }); } : null)]),
           const SizedBox(height: 8),
           const Text('트리 순회'),
           Wrap(spacing: 8, children: [for (final action in ['전위 순회', '중위 순회', '후위 순회'])
             ChoiceChip(label: Text(action), selected: selectedTreeAction == action,
-              onSelected: ready ? (_) => setState(() { selectedTreeAction = action; error = null; }) : null)]),
+              onSelected: ready ? (_) { clearExplanation(); setState(() { selectedTreeAction = action; error = null; }); } : null)]),
           if (!selectedTreeAction.endsWith('순회'))
-            TextField(controller: value, decoration: archInput('데이터 (-999~999)'), keyboardType: const TextInputType.numberWithOptions(signed: true)),
+            TextField(controller: value, onChanged: (_) => clearExplanation(), decoration: archInput('데이터 (-999~999)'), keyboardType: const TextInputType.numberWithOptions(signed: true)),
           if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
           const SizedBox(height: 12),
           FilledButton(style: archButton, onPressed: ready ? () { FocusScope.of(context).unfocus(); run(selectedTreeAction); } : null, child: const Text('연산 실행')),
@@ -161,12 +172,14 @@ class _StructureSessionState extends State<_StructureSession> {
           child: Text('단계 ${index+1} / ${steps.length} · ${steps[index].operation}\n${steps[index].reason}',
             style: TextStyle(color: !lastSuccess && ready ? const Color(0xFFB91C1C) : archNavy))),
         if (!ready) const Text('재생을 완료한 후 다음 연산을 실행할 수 있습니다.', style: TextStyle(color: Color(0xFFC2410C))),
-      ]), const SizedBox(height: 16), if (widget.kind != StructureKind.bst) ...[archCard([const Text('연산', style: archTitle),
-        TextField(controller: value, decoration: archInput('데이터 (-999~999)'), keyboardType: const TextInputType.numberWithOptions(signed: true)),
-        if (widget.kind == StructureKind.linkedList) TextField(controller: indexInput, decoration: archInput('인덱스 (0부터)'), keyboardType: TextInputType.number),
+      ]), const SizedBox(height: 16),
+      if (widget.kind != StructureKind.bst) ...[archCard([const Text('연산', style: archTitle),
+        TextField(controller: value, onChanged: (_) => clearExplanation(), decoration: archInput('데이터 (-999~999)'), keyboardType: const TextInputType.numberWithOptions(signed: true)),
+        if (widget.kind == StructureKind.linkedList) TextField(controller: indexInput, onChanged: (_) => clearExplanation(), decoration: archInput('인덱스 (0부터)'), keyboardType: TextInputType.number),
         if (error != null) Text(error!, style: const TextStyle(color: Colors.red)),
         Wrap(spacing: 8, children: [for (final action in actions) OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(48,48)), onPressed: ready ? () => run(action) : null, child: Text(action))]),
       ]), const SizedBox(height: 16)], archCard([const Text('연산 기록', style: archTitle), for (final item in history) Text(item)]),
+      if (ready && explanationRequest != null) ...[const SizedBox(height: 16), PracticeExplanationScope(store: explanationStore, child: PracticeExplanationCard(request: explanationRequest!))],
     ])), bottomNavigationBar: SafeArea(top: false, child: Container(color: Colors.white, padding: const EdgeInsets.all(8), child: Wrap(alignment: WrapAlignment.center, children: [
       IconButton(tooltip: '이전 단계', onPressed: index > 0 ? () { stop(); setState(() => index--); } : null, icon: const Icon(Icons.chevron_left)),
       SizedBox(width: 52, height: 52, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: archNavy, shape: const CircleBorder(), padding: EdgeInsets.zero), onPressed: play, child: Icon(timer == null ? Icons.play_arrow : Icons.pause, semanticLabel: timer == null ? '재생' : '일시정지'))),

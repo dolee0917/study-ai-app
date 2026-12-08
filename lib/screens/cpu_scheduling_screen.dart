@@ -7,6 +7,8 @@ import '../widgets/process_timeline.dart';
 import '../widgets/rr_quantum_comparison.dart';
 import '../widgets/algorithm_illustration.dart';
 import '../widgets/practice_controls.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class CpuSchedulingScreen extends StatefulWidget {
   const CpuSchedulingScreen({super.key});
@@ -30,11 +32,12 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
   Timer? _timer;
   final _changes = ValueNotifier<int>(0);
   final _ganttScroll = ScrollController();
+  final _explanationStore = PracticeExplanationStore();
   int _index = 0, _speed = 800, _runQuantum = 2;
   int _comparisonMetric = 0;
   CpuResult get _result => _results![_algorithm]!;
   void _stop() { _timer?.cancel(); _timer = null; }
-  void _invalidate() { _stop(); setState(() { _results = null; _index = 0; _error = null; }); }
+  void _invalidate() { _stop(); _explanationStore.clear(); setState(() { _results = null; _index = 0; _error = null; }); }
   @override
   void dispose() { _stop(); _changes.dispose(); _ganttScroll.dispose(); for (final row in _rows) { row.dispose(); } _quantum.dispose(); super.dispose(); }
   void _change(VoidCallback action) {
@@ -62,7 +65,9 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
   }
   Future<void> _openResults(BuildContext routeContext) async {
     _stop(); _change(() {});
-    await Navigator.of(routeContext).push(MaterialPageRoute<void>(builder: (context) => Scaffold(
+    int? firstQuantum = 1, secondQuantum = 4;
+    final processes = _result.metrics.map((m) => m.process).toList();
+    await Navigator.of(routeContext).push(MaterialPageRoute<void>(builder: (context) => PracticeExplanationScope(store: _explanationStore, child: StatefulBuilder(builder: (context, update) => Scaffold(
       appBar: AppBar(title: const Text('CPU 스케줄링 결과')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('전체 시뮬레이션 결과입니다.'), const SizedBox(height: 12),
@@ -74,12 +79,19 @@ class _CpuSchedulingScreenState extends State<CpuSchedulingScreen> {
           (label: '전체 실행 시간', value: '${_result.finish}', color: const Color(0xFF2563EB)),
         ]),
         const SizedBox(height: 12), _metrics(), _fullGantt(), const Text('전체 프로세스별 실행 타임라인'), ProcessTimeline(result: _result, currentTime: _result.finish),
-        if (_algorithm == CpuAlgorithm.rr) RrQuantumComparison(processes: _result.metrics.map((m) => m.process).toList()),
+        if (_algorithm == CpuAlgorithm.rr) RrQuantumComparison(processes: processes, onQuantumsChanged: (first, second) {
+          update(() { firstQuantum = first; secondQuantum = second; });
+        }),
         _comparison(),
+        PracticeExplanationCard(request: cpuExplanationRequest(_result, _runQuantum, _results!.values,
+          quantumComparison: _algorithm == CpuAlgorithm.rr ? [
+            for (final q in [firstQuantum, secondQuantum]) if (q != null)
+              (quantum: q, result: simulateCpu(CpuAlgorithm.rr, processes, quantum: q)),
+          ] : [])),
         FilledButton(onPressed: () { final navigator = Navigator.of(context); navigator.pop(); navigator.pop(); },
           child: const Text('다시 실습하기')),
       ])),
-    )));
+    )))));
   }
   void _replaceRows(List<_RowInput> rows) {
     for (final row in _rows) { row.dispose(); }

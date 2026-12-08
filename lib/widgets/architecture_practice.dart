@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/studia_theme.dart';
+import 'practice_explanation_card.dart';
 
 const archNavy = StudiaColors.primary, archBlue = StudiaColors.accent, archBg = StudiaColors.background, archBorder = StudiaColors.border;
 const archTitle = TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: archNavy);
@@ -28,6 +29,7 @@ class PracticeRunner extends StatefulWidget {
 }
 class _PracticeRunnerState extends State<PracticeRunner> {
   int index = 0, speed = 800;
+  final explanationStore = PracticeExplanationStore();
   Timer? timer;
   void stop() { timer?.cancel(); timer = null; }
   @override
@@ -56,6 +58,6 @@ class _PracticeRunnerState extends State<PracticeRunner> {
           DropdownButton<int>(value: speed, items: const [DropdownMenuItem(value: 1500, child: Text('느리게')), DropdownMenuItem(value: 800, child: Text('보통')), DropdownMenuItem(value: 300, child: Text('빠르게'))],
             onChanged: (v) { if (v != null) { stop(); setState(() => speed = v); } }),
         ]),
-        SizedBox(width: double.infinity, child: TextButton(onPressed: () { stop(); setState(() {}); Navigator.push(context, MaterialPageRoute<void>(builder: widget.resultBuilder)); }, child: const Text('결과 확인'))),
+        SizedBox(width: double.infinity, child: TextButton(onPressed: () { stop(); setState(() {}); Navigator.push(context, MaterialPageRoute<void>(builder: (context) => PracticeExplanationScope(store: explanationStore, child: Builder(builder: widget.resultBuilder)))); }, child: const Text('결과 확인'))),
       ]))));
 }

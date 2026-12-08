@@ -70,7 +70,7 @@ class RateLimiterTests(unittest.TestCase):
             name: "2", "RATE_LIMIT_QUIZ_PER_MINUTE": "4", "RATE_LIMIT_AI_PER_DAY": "8"
         }, clear=True):
             configured = RateLimiter.from_env()
-            self.assertEqual(configured._limits, {"summary": 2, "quiz": 4})
+            self.assertEqual(configured._limits, {"summary": 2, "quiz": 4, "practice": 2})
             self.assertEqual(configured._daily_limit, 8)
 
     def test_concurrent_check_and_record_is_atomic(self):

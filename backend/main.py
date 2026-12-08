@@ -6,6 +6,8 @@ import json
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from pydantic import BaseModel, Field
 from google import genai
 from google.genai import errors, types
@@ -13,9 +15,11 @@ import httpx
 if __package__:
     from .firebase_auth import FirebaseAuthError, firebase_auth_error_handler, require_firebase_user
     from .rate_limiter import RateLimiter, RateLimitExceeded
+    from .practice_explanation import PracticeRequest, SYSTEM_PROMPT, validate_explanation
 else:
     from firebase_auth import FirebaseAuthError, firebase_auth_error_handler, require_firebase_user
     from rate_limiter import RateLimiter, RateLimitExceeded
+    from practice_explanation import PracticeRequest, SYSTEM_PROMPT, validate_explanation
 
 load_dotenv()
 
@@ -24,6 +28,17 @@ api_key = os.getenv("GEMINI_API_KEY")
 app = FastAPI()
 app.add_exception_handler(FirebaseAuthError, firebase_auth_error_handler)
 rate_limiter = RateLimiter.from_env()
+
+
+@app.middleware("http")
+async def limit_practice_body(request, call_next):
+    if request.url.path == '/practice/explain':
+        length = request.headers.get('content-length')
+        if length and length.isdecimal() and int(length) > 131072:
+            return JSONResponse(status_code=413, content={"detail": "실습 데이터가 너무 큽니다.", "code": "INVALID_REQUEST"})
+        if len(await request.body()) > 131072:
+            return JSONResponse(status_code=413, content={"detail": "실습 데이터가 너무 큽니다.", "code": "INVALID_REQUEST"})
+    return await call_next(request)
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -42,6 +57,13 @@ def limit_summary(uid: str = Depends(require_firebase_user)):
 def limit_quiz(uid: str = Depends(require_firebase_user)):
     rate_limiter.check_and_record(uid, "quiz")
     return uid
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc):
+    if request.url.path == '/practice/explain':
+        return JSONResponse(status_code=422, content={"detail": "실습 데이터가 올바르지 않습니다.", "code": "INVALID_REQUEST"})
+    return await request_validation_exception_handler(request, exc)
 
 SUMMARY_MODEL = "gemini-3.6-flash"
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
@@ -212,6 +234,34 @@ def validate_quiz_questions(questions):
 @app.get("/")
 def home():
     return {"message": "AI 학습 튜터 서버가 정상적으로 실행 중입니다!"}
+
+
+@app.post("/practice/explain")
+def explain_practice(request: PracticeRequest, uid: str = Depends(require_firebase_user)):
+    rate_limiter.check_and_record(uid, "practice")
+    if not api_key:
+        raise AIError("AI_CONFIG_ERROR", "practice")
+    try:
+        client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
+            timeout=GEMINI_TIMEOUT_SECONDS * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+        response = call_gemini_with_retry(
+            client.models.generate_content, model=SUMMARY_MODEL,
+            contents=json.dumps(request.model_dump(), ensure_ascii=False, allow_nan=False),
+            config={"response_mime_type": "application/json", "system_instruction": SYSTEM_PROMPT},
+            _feature="practice")
+        if not response.text:
+            raise AIError("AI_EMPTY_RESPONSE", "practice")
+        try:
+            return validate_explanation(json.loads(response.text), bool(request.comparison))
+        except (ValueError, TypeError):
+            raise AIError("AI_INVALID_RESPONSE", "practice") from None
+    except HTTPException:
+        raise
+    except (errors.APIError, httpx.TimeoutException, TimeoutError) as error:
+        raise AIError(gemini_error_code(error), "practice") from None
+    except Exception as error:
+        print(f"ai feature=practice error=AI_UNKNOWN_ERROR exception={type(error).__name__}")
+        raise AIError("AI_UNKNOWN_ERROR", "practice") from None
 
 
 @app.post("/summarize")

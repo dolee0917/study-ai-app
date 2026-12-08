@@ -5,8 +5,9 @@ import '../services/cpu_scheduling_engine.dart';
 import 'process_timeline.dart';
 
 class RrQuantumComparison extends StatefulWidget {
-  const RrQuantumComparison({super.key, required this.processes});
+  const RrQuantumComparison({super.key, required this.processes, this.onQuantumsChanged});
   final List<CpuProcess> processes;
+  final void Function(int?, int?)? onQuantumsChanged;
   @override
   State<RrQuantumComparison> createState() => _RrQuantumComparisonState();
 }
@@ -45,7 +46,7 @@ class _RrQuantumComparisonState extends State<RrQuantumComparison> {
     final b = q2 == null ? null : simulateCpu(CpuAlgorithm.rr, widget.processes, quantum: q2);
     final total = math.max(a?.finish ?? 0, b?.finish ?? 0);
     Widget field(TextEditingController controller, String label) => Expanded(child: TextField(
-      controller: controller, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}),
+      controller: controller, keyboardType: TextInputType.number, onChanged: (_) { setState(() {}); widget.onQuantumsChanged?.call(_parse(_first.text), _parse(_second.text)); },
       decoration: InputDecoration(labelText: label, errorText: _parse(controller.text) == null ? '1~100 정수' : null)));
     Widget result(CpuResult r, int q, ScrollController controller) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('q = $q', style: const TextStyle(fontWeight: FontWeight.bold)),

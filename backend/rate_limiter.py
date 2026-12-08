@@ -27,7 +27,7 @@ class RateLimiter:
         for value in (summary_limit, quiz_limit, daily_limit):
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError("Rate limits must be positive integers")
-        self._limits = {"summary": summary_limit, "quiz": quiz_limit}
+        self._limits = {"summary": summary_limit, "quiz": quiz_limit, "practice": summary_limit}
         self._daily_limit = daily_limit
         self._clock = clock
         self._users = {}

@@ -5,6 +5,8 @@ import '../services/sorting_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/algorithm_practice_visuals.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class SortingPracticeScreen extends StatefulWidget {
   const SortingPracticeScreen({super.key});
@@ -42,7 +44,8 @@ class _SortingPracticeScreenState extends State<SortingPracticeScreen> {
             LinearProgressIndicator(value: item.last.comparisons / (results.map((e) => e.last.comparisons).reduce((a,b) => a > b ? a : b) == 0 ? 1 : results.map((e) => e.last.comparisons).reduce((a,b) => a > b ? a : b)), color: archBlue), const SizedBox(height: 12)],
             const Text('교환과 이동 횟수', style: archTitle),
             SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(columns: const [DataColumn(label: Text('알고리즘')), DataColumn(label: Text('교환')), DataColumn(label: Text('이동'))],
-              rows: [for (final item in results) DataRow(cells: [DataCell(Text(name(item.algorithm))), DataCell(Text('${item.last.swaps}')), DataCell(Text('${item.last.moves}'))])]))])
+              rows: [for (final item in results) DataRow(cells: [DataCell(Text(name(item.algorithm))), DataCell(Text('${item.last.swaps}')), DataCell(Text('${item.last.moves}'))])]))]),
+          const SizedBox(height: 16), PracticeExplanationCard(request: sortExplanationRequest(r, results)),
         ]))))));
     } on FormatException catch (e) { setState(() => error = e.message); }
   }

@@ -3,6 +3,8 @@ import '../models/crc_simulation.dart';
 import '../services/crc_simulation_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 import '../widgets/network_bits.dart';
 
 class CrcSimulationScreen extends StatefulWidget {
@@ -95,7 +97,7 @@ class _CrcReceiveScreenState extends State<_CrcReceiveScreen> {
         Container(width: double.infinity, padding: const EdgeInsets.all(12), color: valid ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
           child: Text('${valid ? '검출된 오류 없음' : '전송 오류 검출'} · 나머지 $remainder', style: TextStyle(color: valid ? const Color(0xFF15803D) : const Color(0xFFB91C1C)))),
         const Text('검출된 오류가 없어도 모든 오류가 없음을 보장하지 않습니다.'),
-      ])
+      ]), const SizedBox(height: 16), PracticeExplanationCard(request: crcExplanationRequest(widget.result, received, remainder))
     ])));
   }
 }

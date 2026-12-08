@@ -4,6 +4,8 @@ import '../services/shortest_path_engine.dart';
 import '../widgets/algorithm_overview_card.dart';
 import '../widgets/algorithm_practice_visuals.dart';
 import '../widgets/architecture_practice.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class ShortestPathScreen extends StatefulWidget {
   const ShortestPathScreen({super.key});
@@ -45,6 +47,7 @@ class _ShortestPathScreenState extends State<ShortestPathScreen> {
             Text(r.path.isEmpty ? '경로 없음' : '경로: ${r.path.map(nodeName).join(' → ')} · 거리 ${r.last.distances[r.destination]}'),
             GraphView(result: r, step: r.last, showPath: true),
             for (var n = 0; n < r.count; n++) Text('${nodeName(n)}: ${r.last.distances[n] ?? '∞'} · 이전 ${r.last.previous[n] == null ? '–' : nodeName(r.last.previous[n]!)}')]),
+          const SizedBox(height: 16), PracticeExplanationCard(request: pathExplanationRequest(r)),
         ]))))));
     } on FormatException catch (e) { setState(() => error = e.message); }
   }

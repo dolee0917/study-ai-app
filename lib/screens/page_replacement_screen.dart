@@ -5,6 +5,8 @@ import '../models/algorithm_overview.dart';
 import '../services/page_replacement_engine.dart';
 import '../widgets/algorithm_illustration.dart';
 import '../widgets/practice_controls.dart';
+import '../widgets/practice_explanation_card.dart';
+import '../services/practice_explanation_requests.dart';
 
 class PageReplacementScreen extends StatefulWidget {
   const PageReplacementScreen({super.key});
@@ -21,11 +23,12 @@ class _PageReplacementScreenState extends State<PageReplacementScreen> {
   final _changes = ValueNotifier<int>(0);
   final _historyScroll = ScrollController();
   final _referenceScroll = ScrollController();
+  final _explanationStore = PracticeExplanationStore();
   String? _error;
   PageResult get _result => _results![_algorithm]!;
 
   void _stop() { _timer?.cancel(); _timer = null; }
-  void _invalidate() { _stop(); setState(() { _results = null; _index = 0; _error = null; }); }
+  void _invalidate() { _stop(); _explanationStore.clear(); setState(() { _results = null; _index = 0; _error = null; }); }
   @override
   void dispose() { _stop(); _changes.dispose(); _historyScroll.dispose(); _referenceScroll.dispose(); _input.dispose(); super.dispose(); }
 
@@ -60,7 +63,7 @@ class _PageReplacementScreenState extends State<PageReplacementScreen> {
 
   Future<void> _openResults(BuildContext routeContext) async {
     _stop(); _change(() {});
-    await Navigator.of(routeContext).push(MaterialPageRoute<void>(builder: (context) => Scaffold(
+    await Navigator.of(routeContext).push(MaterialPageRoute<void>(builder: (context) => PracticeExplanationScope(store: _explanationStore, child: Scaffold(
       appBar: AppBar(title: const Text('페이지 교체 결과')),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('전체 시뮬레이션 결과입니다.'), const SizedBox(height: 12),
@@ -72,10 +75,11 @@ class _PageReplacementScreenState extends State<PageReplacementScreen> {
         ]),
         const SizedBox(height: 12),
         _completeHistory(), _comparison(),
+        PracticeExplanationCard(request: pageExplanationRequest(_result, _frameCount, _results!.values)),
         FilledButton(onPressed: () { final navigator = Navigator.of(context); navigator.pop(); navigator.pop(); },
           child: const Text('다시 실습하기')),
       ])),
-    )));
+    ))));
   }
 
   Widget _completeHistory() => _card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
