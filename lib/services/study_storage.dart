@@ -148,6 +148,36 @@ class StudyStorage {
 
   static Future<List<Map<String, dynamic>>> loadOwnedNotes() => loadNotes();
 
+  static String noteDisplayName(Map<String, dynamic> note) {
+    final name = note['displayName'];
+    return name is String && name.trim().isNotEmpty
+        ? name : (note['fileName']?.toString() ?? '학습 자료');
+  }
+
+  static Future<void> renameNote({required String noteId, required String semesterCode,
+      required String subjectId, required String displayName,
+      StudyAuthSnapshot? expectedSession}) async {
+    final name = displayName.trim();
+    if (name.isEmpty) throw ArgumentError('자료명을 입력해주세요.');
+    final session = expectedSession ?? authSession.capture();
+    authSession.check(session);
+    if (session.uid == null) throw StateError('로그인이 필요합니다.');
+    await _serializeWrite(() async {
+      authSession.check(session);
+      final notes = await _loadRawNotes();
+      authSession.check(session);
+      final matches = notes.where((n) => n['id'] == noteId && n['userId'] == session.uid &&
+          n['semesterCode'] == semesterCode && n['subjectId'] == subjectId).toList();
+      if (matches.length != 1) throw StateError('학습 자료를 정확히 확인할 수 없습니다.');
+      matches.single['displayName'] = name;
+      authSession.check(session);
+      if (!await _preferences.setString(_storageKey, jsonEncode(notes))) {
+        throw StateError('자료명을 저장하지 못했습니다.');
+      }
+      authSession.check(session);
+    });
+  }
+
   // 저장된 학습 노트 목록 불러오기
   static String normalizeDifficulty(dynamic value) =>
       value == 'easy' || value == 'medium' || value == 'hard'

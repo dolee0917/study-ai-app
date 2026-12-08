@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/study_storage.dart';
 import '../theme/studia_theme.dart';
 import '../widgets/studia_components.dart';
+import 'wrong_answer_screen.dart';
 
 class StudyAnalysisScreen extends StatefulWidget {
   const StudyAnalysisScreen({super.key, this.registeredSubjectsLoader});
@@ -423,24 +424,20 @@ class _StudyAnalysisScreenState extends State<StudyAnalysisScreen> {
             }),
             const SizedBox(height: 16),
             Text('남은 복습 대상: $remaining문제', style: const TextStyle(color: _ink, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+            SizedBox(width: double.infinity, child: OutlinedButton.icon(
+              onPressed: remaining == 0 ? null : () async {
+                await Navigator.push(context, MaterialPageRoute<void>(builder: (_) => WrongAnswerScreen(
+                  semesterCode: _effectiveSemester, subjectId: _effectiveSubject)));
+                if (mounted) await _refresh();
+              },
+              icon: const Icon(Icons.menu_book_outlined), label: const Text('취약 문제 복습하기'),
+            )),
+            if (remaining == 0) const Text('복습이 필요한 취약 문제가 없습니다.',
+              style: TextStyle(color: StudiaColors.textSecondary, fontSize: 13)),
           ]);
         },
       ),
-      const SizedBox(height: 16),
-      SizedBox(width: double.infinity, child: OutlinedButton(
-        onPressed: null,
-        style: OutlinedButton.styleFrom(
-          disabledBackgroundColor: const Color(0xFFF1F5F9),
-          disabledForegroundColor: _accent.withValues(alpha: 0.65),
-          side: BorderSide.none, padding: const EdgeInsets.all(14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-        child: const Row(children: [
-          Icon(Icons.menu_book_outlined),
-          Expanded(child: Text('취약 문제 복습하기 (준비 중)', textAlign: TextAlign.center)),
-          Icon(Icons.chevron_right),
-        ]),
-      )),
     ]),
   );
 

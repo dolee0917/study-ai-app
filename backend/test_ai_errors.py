@@ -61,7 +61,7 @@ class AIErrorTest(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             generate_quiz(QuizRequest(text='test input long enough'))
         self.assertEqual((raised.exception.status_code, raised.exception.code), (503, 'AI_UNAVAILABLE'))
-        self.assertEqual(self.generate.call_count, 2)
+        self.assertEqual(self.generate.call_count, 3)
 
     def test_timeout_maps_on_both_endpoints(self):
         for endpoint, request in [(summarize, SummaryRequest(text='test input long enough')),
@@ -73,7 +73,7 @@ class AIErrorTest(unittest.TestCase):
                     with self.assertRaises(HTTPException) as raised:
                         endpoint(request)
                     self.assertEqual((raised.exception.status_code, raised.exception.code), (504, 'AI_TIMEOUT'))
-                    self.assertEqual(self.generate.call_count, 3 if endpoint is summarize else 2)
+                    self.assertEqual(self.generate.call_count, 3)
 
     def test_empty_invalid_and_unknown(self):
         cases = [('', 'AI_EMPTY_RESPONSE'), ('not-json', 'AI_INVALID_RESPONSE'),

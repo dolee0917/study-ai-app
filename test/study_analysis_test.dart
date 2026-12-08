@@ -261,7 +261,7 @@ void main() {
     for (final status in ['복습 필요', '취약', '개선 중']) {
       expect(tester.widget<Text>(find.byKey(ValueKey('status_$status'))).data, '0문제');
     }
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '취약 문제 복습하기 (준비 중)')).onPressed, isNull);
+    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '취약 문제 복습하기')).onPressed, isNull);
     expect(find.text('취약 문제 목록'), findsNothing);
     expect(find.text('문제별 학습 상태'), findsNothing);
     expect(find.text('학습 상태: 해제'), findsNothing);

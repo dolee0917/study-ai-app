@@ -45,7 +45,7 @@ void main() {
     await tester.scrollUntilVisible(find.text('과거.pdf'), 200);
     expect(find.text('객관식 정답: 2개'), findsOneWidget);
     await StudyStorage.saveQuizResult(fileName: '새 기록.pdf', correctCount: 0,
-      subjectId: 'os', semesterCode: '2026-1', answers: []);
+      subjectId: 'os', semesterCode: '2026-1', answers: [{'type': 'multiple_choice', 'question': '새 문제'}]);
     await tester.pumpWidget(screen(1));
     await tester.pumpAndSettle();
     expect(find.text('새 기록.pdf'), findsOneWidget);
@@ -62,5 +62,22 @@ void main() {
     await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
     expect(find.text('저장된 학습 기록이 없습니다.'), findsOneWidget);
+  });
+
+  testWidgets('요약은 숨기고 재풀이 기록은 표시하며 원본 요약을 보존한다', (tester) async {
+    await StudyStorage.saveNote(noteId: 'note', fileName: '자료.pdf', summaryText: '보존할 요약',
+      originalText: '원문', subjectId: 'os', semesterCode: '2026-1');
+    await StudyStorage.saveRetryResult(question: '재풀이 문제', userAnswer: 'B', correctAnswer: 'A',
+      isCorrect: false, subjectId: 'os', semesterCode: '2026-1', fileName: '자료.pdf',
+      reviewType: 'recommended_review', questionMetadata: {'type': 'multiple_choice', 'options': ['A', 'B']});
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: StudyHistoryScreen(
+      embedded: true, initialYear: 2026, initialSemester: '1학기', initialSubjectId: 'os'))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('학습 노트'), findsNothing);
+    expect(find.text('자료.pdf'), findsOneWidget);
+    await tester.tap(find.text('자료.pdf'));
+    await tester.pumpAndSettle();
+    expect(find.text('재풀이 문제'), findsOneWidget);
+    expect((await StudyStorage.loadOwnedNotes()).single['summaryText'], '보존할 요약');
   });
 }

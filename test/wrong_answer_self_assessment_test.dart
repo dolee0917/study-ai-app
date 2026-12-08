@@ -67,14 +67,13 @@ void main() {
     uid = 'alice';
     await open(tester);
     expect(find.text('부분'), findsOneWidget);
-    expect(find.text('오답'), findsOneWidget);
+    expect(find.text('오답'), findsNWidgets(4));
     expect(find.text('객관식'), findsOneWidget);
     for (final name in ['정답', '미평가', '잘못됨', '객관식 정답', '다른 과목', '다른 학기', '다른 사용자']) {
       expect(find.text(name), findsNothing);
     }
     expect(find.text('주관식 자기평가: 부분 정답'), findsNothing);
-    expect(find.text('주관식 자기평가: 오답'), findsNWidgets(2));
-    expect(find.text('객관식 자동 채점: 오답'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wrong_answer_evaluation')), findsNWidgets(3));
   });
 
   testWidgets('같은 문구의 유형 및 다른 정답을 분리하고 객관식 해소가 주관식에 영향을 주지 않는다', (tester) async {
@@ -87,7 +86,7 @@ void main() {
     await open(tester);
     expect(find.text('같은 문제'), findsOneWidget);
     expect(find.text('주관식 자기평가: 부분 정답'), findsNothing);
-    expect(find.text('주관식 자기평가: 오답'), findsNWidgets(3));
+    expect(find.byKey(const ValueKey('wrong_answer_evaluation')), findsNWidgets(3));
     expect(find.text('다른 정답'), findsNWidgets(2));
   });
 

@@ -47,7 +47,7 @@ const _messages = <String, String>{
 
 String aiErrorMessage(Object error) {
   if (error is AiLocalException) return _messages[error.code] ?? _messages['AI_UNKNOWN_ERROR']!;
-  if (error is TimeoutException) return '응답 시간이 초과되었습니다. 다시 시도해주세요.';
+  if (error is TimeoutException) return _messages['AI_TIMEOUT']!;
   if (error is SocketException || error is http.ClientException) {
     return '서버에 연결할 수 없습니다. 연결 상태를 확인해주세요.';
   }
@@ -70,6 +70,7 @@ String aiErrorMessage(Object error) {
     if (error.statusCode == 404) return '서버 요청 경로를 찾을 수 없습니다.';
     if (error.statusCode == 429) return _messages['AI_RATE_LIMIT']!;
     if (error.statusCode == 503) return _messages['AI_UNAVAILABLE']!;
+    if (error.statusCode == 504) return _messages['AI_TIMEOUT']!;
   }
   return _messages['AI_UNKNOWN_ERROR']!;
 }

@@ -12,6 +12,7 @@ import '../services/ai_error.dart';
 
 class StudyNoteScreen extends StatefulWidget {
   final String fileName;
+  final String? displayName;
   final String summaryText;
   final String originalText;
   final bool isFromHistory;
@@ -26,6 +27,7 @@ class StudyNoteScreen extends StatefulWidget {
   const StudyNoteScreen({
     super.key,
     required this.fileName,
+    this.displayName,
     required this.summaryText,
     required this.originalText,
     this.isFromHistory = false,
@@ -282,7 +284,7 @@ await _openQuiz(generatedQuestions);
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    widget.fileName,
+                    widget.displayName ?? widget.fileName,
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,

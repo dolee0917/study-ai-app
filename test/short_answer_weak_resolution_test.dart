@@ -102,7 +102,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('주관식 · 개선 중'), findsOneWidget);
     expect(find.text('연속 정답 1 / 2회'), findsOneWidget);
-    expect(find.text('주관식 자기평가: 오답'), findsOneWidget);
+    expect(find.text('정답'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     await seed([attempt('q', 'incorrect', 1), attempt('q', 'correct', 2, retry: true), attempt('q', 'correct', 3, retry: true)]);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const MaterialApp(home: WrongAnswerScreen(subjectId: 'math', semesterCode: '2026-1')));

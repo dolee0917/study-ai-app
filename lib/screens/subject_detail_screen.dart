@@ -15,7 +15,7 @@ List<Map<String, dynamic>> subjectNotes(Iterable<Map<String, dynamic>> notes,
   final query = search.trim().toLowerCase();
   return notes.where((note) => note['userId'] == uid &&
       note['semesterCode'] == semesterCode && note['subjectId'] == subjectId &&
-      (note['fileName']?.toString() ?? '').toLowerCase().contains(query)).toList();
+      StudyStorage.noteDisplayName(note).toLowerCase().contains(query)).toList();
 }
 
 class SubjectDetailScreen extends StatefulWidget {
@@ -36,6 +36,7 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> with StudySes
   int _tab = 0;
   int _revision = 0;
   String _search = '';
+  bool _renaming = false;
   String get _semesterCode => '${widget.year}-${widget.semester == '1학기' ? '1' : '2'}';
 
   @override
@@ -52,6 +53,32 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> with StudySes
     if (!sessionValid) return;
     await Navigator.push(context, MaterialPageRoute<void>(builder: builder));
     _refresh();
+  }
+
+  Future<void> _rename(Map<String, dynamic> note) async {
+    final id = note['id'];
+    if (_renaming || !sessionValid) return;
+    if (id is! String || id.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('이 자료는 식별 정보가 없어 이름을 안전하게 변경할 수 없습니다.')));
+      return;
+    }
+    final name = await showDialog<String>(context: context,
+      builder: (_) => _RenameDialog(initialName: StudyStorage.noteDisplayName(note)));
+    if (name == null || !sessionValid || !mounted) return;
+    setState(() => _renaming = true);
+    try {
+      await StudyStorage.renameNote(noteId: id, semesterCode: _semesterCode,
+          subjectId: widget.subjectId, displayName: name, expectedSession: sessionSnapshot);
+      _refresh();
+    } catch (_) {
+      if (mounted && sessionValid) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('자료명을 변경하지 못했습니다. 다시 시도해주세요.')));
+      }
+    } finally {
+      if (mounted) setState(() => _renaming = false);
+    }
   }
 
   @override
@@ -142,13 +169,40 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> with StudySes
       child: ListTile(contentPadding: const EdgeInsets.all(14),
         leading: Container(width: 44, height: 44, decoration: BoxDecoration(color: StudiaColors.paleBlue, borderRadius: BorderRadius.circular(12)),
           child: const Icon(Icons.description_outlined, color: StudiaColors.accent, size: 24)),
-        title: Text(note['fileName']?.toString() ?? '학습 자료', maxLines: 2, overflow: TextOverflow.ellipsis,
+        title: Text(StudyStorage.noteDisplayName(note), maxLines: 2, overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
         subtitle: Text(date.length >= 10 ? date.substring(0, 10) : date, style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
-        trailing: const Icon(Icons.chevron_right, size: 18, color: StudiaColors.textSecondary),
+        trailing: IconButton(tooltip: '자료명 변경', onPressed: _renaming ? null : () => _rename(note),
+          icon: const Icon(Icons.edit_outlined, size: 20, color: StudiaColors.textSecondary)),
         onTap: () => _open((_) => StudyNoteScreen(fileName: note['fileName'] as String,
+          displayName: StudyStorage.noteDisplayName(note),
           summaryText: note['summaryText'] as String, originalText: note['originalText'] as String,
           isFromHistory: true, noteId: note['id'] as String?, noteUserId: note['userId'] as String?,
           semesterCode: note['semesterCode'] as String?, subjectId: note['subjectId'] as String?))));
   }
+}
+
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.initialName});
+  final String initialName;
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController controller = TextEditingController(text: widget.initialName);
+  @override
+  void dispose() { controller.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('자료명 변경'),
+    content: TextField(controller: controller, autofocus: true,
+      decoration: const InputDecoration(labelText: '자료명')),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),
+      TextButton(onPressed: () {
+        final value = controller.text.trim();
+        if (value.isEmpty) return;
+        Navigator.pop(context, value);
+      }, child: const Text('변경'))],
+  );
 }

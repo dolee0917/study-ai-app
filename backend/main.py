@@ -138,6 +138,28 @@ def call_gemini_with_retry(call, *args, **kwargs):
             return result
 
 
+def call_gemini_with_fallback(call, *, model, fallback_model, feature, deadline, **kwargs):
+    """Make one bounded fallback call only after transient primary failures."""
+    attempts = 0
+
+    def primary_call(*args, **call_kwargs):
+        nonlocal attempts
+        attempts += 1
+        return call(*args, **call_kwargs)
+
+    try:
+        return call_gemini_with_retry(primary_call, model=model, _feature=feature,
+                                      _deadline=deadline, **kwargs)
+    except (errors.APIError, httpx.TimeoutException, TimeoutError) as error:
+        if (attempts < 2 or not is_transient_gemini_error(error)
+                or deadline - time.monotonic() < GEMINI_TIMEOUT_SECONDS):
+            raise
+        print(f"ai feature={feature} event=fallback model={fallback_model}")
+        return call_gemini_with_retry(call, model=fallback_model, _feature=feature,
+                                      _deadline=deadline, _max_retries=0,
+                                      _fallback=True, **kwargs)
+
+
 # Flutter에서 전달할 데이터 구조
 class SummaryRequest(BaseModel):
     text: str = Field(min_length=10, max_length=30000)
@@ -244,11 +266,11 @@ def explain_practice(request: PracticeRequest, uid: str = Depends(require_fireba
     try:
         client = genai.Client(api_key=api_key, http_options=types.HttpOptions(
             timeout=GEMINI_TIMEOUT_SECONDS * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
-        response = call_gemini_with_retry(
-            client.models.generate_content, model=SUMMARY_MODEL,
+        response = call_gemini_with_fallback(
+            client.models.generate_content, model=SUMMARY_MODEL, fallback_model=FALLBACK_MODEL,
             contents=json.dumps(request.model_dump(), ensure_ascii=False, allow_nan=False),
             config={"response_mime_type": "application/json", "system_instruction": SYSTEM_PROMPT},
-            _feature="practice")
+            feature="practice", deadline=time.monotonic() + GEMINI_BUDGET_SECONDS)
         if not response.text:
             raise AIError("AI_EMPTY_RESPONSE", "practice")
         try:
@@ -461,15 +483,16 @@ JSON 형식:
 {request.text}
 """
 
-        response = call_gemini_with_retry(
+        response = call_gemini_with_fallback(
             client.models.generate_content,
             model=QUIZ_MODEL,
+            fallback_model=SUMMARY_MODEL,
             contents=prompt,
             config={
                 "response_mime_type": "application/json"
             },
-            _feature="quiz",
-            _deadline=deadline,
+            feature="quiz",
+            deadline=deadline,
         )
 
         if not response.text:

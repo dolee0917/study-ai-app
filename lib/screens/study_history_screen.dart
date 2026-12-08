@@ -4,7 +4,6 @@ import '../services/study_storage.dart';
 import '../models/self_assessment.dart';
 import '../theme/studia_theme.dart';
 import '../widgets/studia_components.dart';
-import 'study_note_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'wrong_answer_screen.dart';
@@ -27,7 +26,6 @@ class StudyHistoryScreen extends StatefulWidget {
 
 class _StudyHistoryScreenState
     extends State<StudyHistoryScreen> with StudySession<StudyHistoryScreen> {
-  late Future<List<Map<String, dynamic>>> _notesFuture;
   late Future<List<Map<String, dynamic>>> _quizResultsFuture;
 
   // 현재 선택한 학년도
@@ -67,7 +65,6 @@ void initState() {
   selectedYear = widget.initialYear ?? selectedYear;
   selectedSemester = widget.initialSemester ?? selectedSemester;
   selectedSubjectId = widget.initialSubjectId;
-  _refreshNotes();
   _refreshQuizResults();
 }
 
@@ -75,53 +72,39 @@ void initState() {
   @override
   void didUpdateWidget(covariant StudyHistoryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshRevision != widget.refreshRevision) { _refreshNotes(); _refreshQuizResults(); }
-  }
-
-  void _refreshNotes() {
-    _notesFuture = StudyStorage.loadNotes();
+    if (oldWidget.refreshRevision != widget.refreshRevision) { _refreshQuizResults(); }
   }
 
   void _refreshQuizResults() {
-    _quizResultsFuture = StudyStorage.loadQuizResults();
+    _quizResultsFuture = _loadAttempts();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadAttempts() async {
+    final quizzes = await StudyStorage.loadQuizResults();
+    requireSession();
+    final retries = await StudyStorage.loadQuizRetryResults();
+    requireSession();
+    return [
+      ...quizzes.where((item) => item['answers'] is List && (item['answers'] as List).isNotEmpty),
+      for (final retry in retries) {...retry,
+        'answers': [{...retry, 'type': retry['type'] ?? 'multiple_choice'}],
+        'totalQuestions': 1,
+        if (retry['type'] != 'short_answer') 'correctCount': retry['isCorrect'] == true ? 1 : 0,
+      },
+    ];
   }
 
   Future<void> _refreshAllRecords() async {
     if (!sessionValid) return;
     setState(() {
-      _refreshNotes();
       _refreshQuizResults();
     });
 
     try {
-      await Future.wait([_notesFuture, _quizResultsFuture]);
+      await _quizResultsFuture;
     } catch (_) {
       // The builders display the error and offer retry.
     }
-  }
-
-  Future<void> _openNote(Map<String, dynamic> note) async {
-    if (!sessionValid || note['userId'] != sessionUid) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => StudyNoteScreen(
-          fileName: note['fileName'] as String,
-          summaryText: note['summaryText'] as String,
-          originalText: note['originalText'] as String,
-          isFromHistory: true,
-          subjectId: note['subjectId'] as String?,
-          semesterCode: note['semesterCode'] as String?,
-          noteId: note['id'] as String?,
-          noteUserId: note['userId'] as String?,
-        ),
-      ),
-    );
-
-    if (!sessionValid) return;
-
-    await _refreshAllRecords();
-    if (sessionValid) widget.onDataChanged?.call();
   }
 
   @override
@@ -282,54 +265,36 @@ void initState() {
 
   Widget _records(List<Widget> filters) => FutureBuilder<List<Map<String, dynamic>>>(
     future: _quizResultsFuture,
-    builder: (context, results) => FutureBuilder<List<Map<String, dynamic>>>(
-      future: _notesFuture,
-      builder: (context, notes) {
+    builder: (context, results) {
         bool inScope(Map<String, dynamic> item) =>
             item['userId'] == sessionUid &&
-            (selectedSubjectId == null || (item['semesterCode'] == selectedSemesterCode && item['subjectId'] == selectedSubjectId));
-        final records = <({Map<String, dynamic> data, bool quiz})>[
-          ...?results.data?.where(inScope).map((item) => (data: item, quiz: true)),
-          ...?notes.data?.where(inScope).map((item) => (data: item, quiz: false)),
-        ]..sort((a, b) => (b.data['createdAt']?.toString() ?? '').compareTo(a.data['createdAt']?.toString() ?? ''));
+            item['semesterCode'] == selectedSemesterCode &&
+            (selectedSubjectId == null || item['subjectId'] == selectedSubjectId);
+        final records = (results.data ?? []).where(inScope).toList()
+          ..sort((a, b) => (b['createdAt']?.toString() ?? '').compareTo(a['createdAt']?.toString() ?? ''));
         return RefreshIndicator(
           onRefresh: _refreshAllRecords,
           child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
             ...filters,
             Padding(padding: const EdgeInsets.all(16), child: Column(children: [
-              if (results.hasError || notes.hasError)
+              if (results.hasError)
                 StudiaError(message: '학습 기록을 불러오지 못했습니다.', onRetry: _refreshAllRecords)
-              else if (!results.hasData || !notes.hasData)
+              else if (!results.hasData)
                 const StudiaLoading()
               else if (records.isEmpty)
                 const Padding(padding: EdgeInsets.only(top: 40), child: StudiaEmpty(message: '저장된 학습 기록이 없습니다.'))
               else for (final record in records)
-                Padding(padding: const EdgeInsets.only(bottom: 12), child: record.quiz ? _quizCard(record.data) : _noteCard(record.data)),
+                Padding(padding: const EdgeInsets.only(bottom: 12), child: _quizCard(record)),
             ])),
           ]),
         );
       },
-    ),
   );
 
   String _date(dynamic value) {
     final date = value?.toString() ?? '';
     return date.length >= 10 ? date.substring(0, 10) : (date.isEmpty ? '날짜 정보 없음' : date);
   }
-
-  Widget _noteCard(Map<String, dynamic> note) => Material(
-    color: Colors.transparent,
-    child: InkWell(borderRadius: BorderRadius.circular(16), onTap: () => _openNote(note),
-      child: StudiaCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${_date(note['createdAt'])} · 학습 노트', style: const TextStyle(fontSize: 13, color: StudiaColors.textSecondary)),
-        const SizedBox(height: 6),
-        Text(note['fileName']?.toString() ?? '강의자료', maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 12),
-        const Text('상세 내용 보기', style: TextStyle(color: StudiaColors.accent, fontSize: 14)),
-      ])),
-    ),
-  );
 
   Widget _quizCard(Map<String, dynamic> result) {
     final answers = result['answers'];

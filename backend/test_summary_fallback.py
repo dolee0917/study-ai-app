@@ -123,6 +123,31 @@ class SummaryFallbackTest(unittest.TestCase):
                             for c in self.generate.call_args_list))
         self.sleep.assert_called_once_with(2)
 
+    def test_quiz_fallback_preserves_prompt_and_json_config(self):
+        expected = {"questions": valid_questions()}
+        self.generate.side_effect = [self.api_error(503), self.api_error(503), Mock(text=json.dumps(expected))]
+        self.assertEqual(generate_quiz(QuizRequest(text="테스트를 위한 강의 자료 내용입니다.")), expected)
+        calls = self.generate.call_args_list
+        self.assertEqual([item.kwargs['model'] for item in calls],
+                         ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.6-flash'])
+        self.assertEqual({k: v for k, v in calls[0].kwargs.items() if k != 'model'},
+                         {k: v for k, v in calls[-1].kwargs.items() if k != 'model'})
+        self.sleep.assert_called_once_with(2)
+
+    def test_quiz_fallback_failure_is_final_and_invalid_response_does_not_fallback(self):
+        self.generate.side_effect = [self.api_error(504), self.api_error(504), self.api_error(429)]
+        with self.assertRaises(HTTPException) as raised:
+            generate_quiz(QuizRequest(text="테스트를 위한 강의 자료 내용입니다."))
+        self.assertEqual(raised.exception.code, 'AI_RATE_LIMIT')
+        self.assertEqual(self.generate.call_count, 3)
+        self.generate.reset_mock()
+        self.generate.side_effect = None
+        self.generate.return_value = Mock(text='{}')
+        with self.assertRaises(HTTPException) as raised:
+            generate_quiz(QuizRequest(text="테스트를 위한 강의 자료 내용입니다."))
+        self.assertEqual(raised.exception.code, 'AI_INVALID_RESPONSE')
+        self.generate.assert_called_once()
+
 
 if __name__ == "__main__":
     unittest.main()

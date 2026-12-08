@@ -36,9 +36,13 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
 
   Future<Map<String, dynamic>> _loadStats() async {
     try {
-      return await (widget.subjectId != null && widget.semesterCode != null
-          ? StudyStorage.getSubjectWeakQuestionStats(semesterCode: widget.semesterCode!, subjectId: widget.subjectId!)
-          : StudyStorage.getWeakQuestionResolutionStats());
+      final questions = (await StudyStorage.getQuestionAnalysis()).where((q) =>
+          (widget.subjectId == null || q['subjectId'] == widget.subjectId) &&
+          (widget.semesterCode == null || q['semesterCode'] == widget.semesterCode) &&
+          (q['wrongCount'] as int) > 0).toList();
+      final resolved = questions.where((q) => q['status'] == '해제').length;
+      return {'remainingWeakCount': questions.length - resolved,
+        'resolutionRate': questions.isEmpty ? 0.0 : resolved * 100 / questions.length};
     } catch (_) {
       return {'error': true};
     }
@@ -118,8 +122,19 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
       if ((streaks[group.key] ?? 0) >= 2) continue;
       final matching = snapshot.candidates.where((candidate) => snapshot.index.resolve(candidate).key == group.key).toList();
       final status = analysis.where((entry) => entry['identityKey'] == group.key).firstOrNull;
+      final evaluated = snapshot.attempts.where((attempt) {
+        if (snapshot.index.resolve(attempt).key != group.key) return false;
+        return attempt['type'] == 'short_answer'
+            ? SelfAssessment.parse(attempt['selfAssessment']) != null
+            : attempt['isCorrect'] is bool;
+      }).toList()..sort((a, b) => (b['createdAt']?.toString() ?? '').compareTo(a['createdAt']?.toString() ?? ''));
+      final recent = evaluated.firstOrNull;
+      final bool? latestCorrect = recent == null ? null : recent['type'] == 'short_answer'
+          ? SelfAssessment.parse(recent['selfAssessment'])?.isFullyCorrect
+          : recent['isCorrect'] as bool?;
       wrongAnswers.add({...?matching.firstOrNull, ...latest, if (status != null) ...{
-        'weakStatus': status['status'], 'consecutiveCorrect': status['consecutiveCorrect']}});
+        'weakStatus': status['status'], 'consecutiveCorrect': status['consecutiveCorrect']},
+        'latestCorrect': latestCorrect});
     }
     return wrongAnswers;
   }
@@ -172,7 +187,7 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                 if (wrongAnswers.isEmpty) return const StudiaEmpty(message: '저장된 오답이 없습니다.');
                 final answer = wrongAnswers[index - 1];
                 final isShortAnswer = answer['type'] == 'short_answer';
-                final assessment = SelfAssessment.parse(answer['selfAssessment']);
+                final latestCorrect = answer['latestCorrect'] as bool?;
                 final keyPoints = StudyStorage.normalizeKeyPoints(answer['keyPoints'], type: answer['type']);
 
                 return Card(
@@ -194,10 +209,18 @@ class _WrongAnswerScreenState extends State<WrongAnswerScreen> with StudySession
                           ),
                         ),
                         const SizedBox(height: 8),
-                        Text(isShortAnswer
-                            ? '주관식 자기평가: ${assessment?.displayName ?? '평가 기록 없음'}'
-                            : '객관식 자동 채점: 오답',
-                          style: const TextStyle(color: StudiaColors.error)),
+                        Row(children: [
+                          Icon(latestCorrect == null ? Icons.remove_circle_outline
+                              : latestCorrect ? Icons.check_circle_outline : Icons.cancel_outlined,
+                            size: 18, color: latestCorrect == null ? StudiaColors.textSecondary
+                              : latestCorrect ? StudiaColors.success : StudiaColors.error),
+                          const SizedBox(width: 6),
+                          Text(latestCorrect == null ? '평가 기록 없음' : latestCorrect ? '정답' : '오답',
+                            key: const ValueKey('wrong_answer_evaluation'),
+                            style: TextStyle(fontWeight: FontWeight.bold,
+                              color: latestCorrect == null ? StudiaColors.textSecondary
+                                : latestCorrect ? StudiaColors.success : StudiaColors.error)),
+                        ]),
                         if (answer['consecutiveCorrect'] != null)
                           Text('연속 정답 ${answer['consecutiveCorrect']} / 2회'),
                         const SizedBox(height: 8),

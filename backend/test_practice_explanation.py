@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import httpx
+from google.genai import errors
 from fastapi.testclient import TestClient
 
 from backend import main
@@ -80,7 +81,41 @@ class PracticeEndpointTests(unittest.TestCase):
             response = self.client.post('/practice/explain', json=self.payload)
         self.assertEqual(response.json()['code'], 'AI_TIMEOUT')
         self.assertNotIn('private information', response.text)
-        self.assertEqual(self.generate.call_count, 2)
+        self.assertEqual(self.generate.call_count, 3)
+
+    def test_primary_retry_then_fallback_keeps_request_and_response_structure(self):
+        success = self.generate.return_value
+        error = errors.APIError(503, {'error': {'code': 503}})
+        self.generate.side_effect = [error, error, success]
+        with patch.object(main.time, 'sleep'):
+            response = self.client.post('/practice/explain', json=self.payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['summary'], '요약')
+        calls = self.generate.call_args_list
+        self.assertEqual([c.kwargs['model'] for c in calls],
+                         [main.SUMMARY_MODEL, main.SUMMARY_MODEL, main.FALLBACK_MODEL])
+        self.assertEqual({k: v for k, v in calls[0].kwargs.items() if k != 'model'},
+                         {k: v for k, v in calls[-1].kwargs.items() if k != 'model'})
+
+    def test_retry_success_never_calls_fallback(self):
+        success = self.generate.return_value
+        self.generate.side_effect = [httpx.ReadTimeout('private'), success]
+        with patch.object(main.time, 'sleep'):
+            response = self.client.post('/practice/explain', json=self.payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([c.kwargs['model'] for c in self.generate.call_args_list],
+                         [main.SUMMARY_MODEL, main.SUMMARY_MODEL])
+
+    def test_non_transient_errors_do_not_retry_or_fallback(self):
+        main.rate_limiter = RateLimiter(summary_limit=20)
+        for code, expected in [(400, 'AI_UNKNOWN_ERROR'), (401, 'AI_AUTH_ERROR'),
+                               (403, 'AI_AUTH_ERROR'), (429, 'AI_RATE_LIMIT')]:
+            with self.subTest(code=code):
+                self.generate.reset_mock()
+                self.generate.side_effect = errors.APIError(code, {'error': {'code': code}})
+                response = self.client.post('/practice/explain', json=self.payload)
+                self.assertEqual(response.json()['code'], expected)
+                self.generate.assert_called_once()
 
     def test_non_finite_number_rejected(self):
         payload = {**self.payload, 'results': {**self.payload['results'], 'faultRate': float('nan')}}

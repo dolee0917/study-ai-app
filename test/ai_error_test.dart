@@ -57,13 +57,15 @@ void main() {
       'AI 서비스의 이용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.');
     expect(aiErrorMessage(const AiHttpException(503, '{}')),
       '현재 AI 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.');
+    expect(aiErrorMessage(const AiHttpException(504, 'private details')),
+      'AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
   });
 
   test('연결 실패와 시간 초과를 구분한다', () {
     expect(aiErrorMessage(const SocketException('secret')),
       '서버에 연결할 수 없습니다. 연결 상태를 확인해주세요.');
     expect(aiErrorMessage(TimeoutException('secret')),
-      '응답 시간이 초과되었습니다. 다시 시도해주세요.');
+      'AI 응답 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.');
   });
 
   testWidgets('문제 생성 오류 후 로딩이 해제되고 기존 노트가 유지된다', (tester) async {
@@ -84,6 +86,25 @@ void main() {
       expect(find.text('복습 문제 생성 중...'), findsNothing);
       expect(find.text('기존 요약'), findsOneWidget);
     }, () => MockClient((_) async => http.Response('{"code":"AI_RATE_LIMIT"}', 429)));
+  });
+
+  testWidgets('HTTP 503은 AI 장애로 표시하고 기존 요약을 유지한다', (tester) async {
+    final originalUser = StudyStorage.currentUserId;
+    StudyStorage.currentUserId = () => 'alice';
+    installStudyTestAuth();
+    addTearDown(() => StudyStorage.currentUserId = originalUser);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: StudyNoteScreen(
+        fileName: '자료.pdf', summaryText: '기존 요약', originalText: '기존 학습 자료 내용입니다',
+        apiClient: AiApiClient(currentUser: () => _TestUser(), session: StudyStorage.authSession),
+      )));
+      await tester.ensureVisible(find.text('복습 문제 생성하기'));
+      await tester.tap(find.text('복습 문제 생성하기'));
+      await tester.pumpAndSettle();
+      expect(find.text('현재 AI 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.'), findsOneWidget);
+      expect(find.text('서버에 연결할 수 없습니다. 연결 상태를 확인해주세요.'), findsNothing);
+      expect(find.text('기존 요약'), findsOneWidget);
+    }, () => MockClient((_) async => http.Response('{"code":"AI_UNAVAILABLE"}', 503)));
   });
 
   testWidgets('문제 생성 도중 계정 전환 시 이전 응답을 저장하지 않는다', (tester) async {
